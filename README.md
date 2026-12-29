@@ -54,6 +54,7 @@ choo next KGX YRK --count 10         # show 10 results
 ```
 
 The portal API normally returns a one-hour window from now or `--at`.
+An arrival window can include trains just before that time; it is not an arrive-by deadline.
 A date without a time starts at midnight and searches the day.
 If the window is empty and you didn't specify a date, Choo checks tomorrow.
 For a later train today, try another `--at` or `--on today`.
@@ -76,7 +77,7 @@ Departure board for a station. Same arguments as `next`, but shows all services 
 choo board "kings cross"             # all departures from King's Cross
 choo board "kings cross" york        # filtered to York
 choo board KGX --arrivals            # arrivals at King's Cross
-choo next HHY MOG --arrivals --at 08:00  # arriving at Moorgate from 08:00
+choo next HHY MOG --arrivals --at 08:00  # arriving at Moorgate around 08:00
 choo board --on tomorrow             # defaults to home station
 ```
 
