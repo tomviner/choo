@@ -4,32 +4,38 @@ UK train times from your terminal.
 
 **`choo`** to go to work. **`choo choo`** to come home.
 
-## Install
+## Get your first departure board
 
-```
-uvx choo
-```
+Use Python 3.10+ and install with `uv tool install choo` or `pip install choo`.
+Upgrading from 0.1? Use `uv tool upgrade choo` or `pip install -U choo`, then
+remove any old `CHOO_AUTH` / `RTT_AUTH` overrides and run setup again.
 
-Or install permanently:
-
-```
-pip install choo
-```
-
-## Quick start
+1. Open the [Realtime Trains API portal](https://api-portal.rtt.io/).
+   Choose **Sign in with RTT**. If new, register and enter the code sent by email.
+2. Choose **Request new token** and read the terms. The free tier is for
+   personal, non-commercial use. No subscription is needed.
+3. Click the **active** token on the dashboard. Under **Token Details**, use
+   **Copy**. You need the long refresh token, **not** its ID or your password.
+4. Run these commands and paste the token at the hidden prompt:
 
 ```bash
-# 1. Get API credentials
 choo auth
+choo board PAD
+```
 
-# 2. Set up your commute
+Prefer not to install? Run `uvx choo auth` and `uvx choo board PAD` instead.
+Use your own private token. Never share it or bundle it in a distributed app.
+
+## Set up a commute (optional)
+
+Choo shows direct services, not connections. Try this route:
+
+```bash
 choo config alias.home "Highbury & Islington"
-choo config alias.work "London Bridge"
-
-# 3. Go
-choo              # next trains home → work
-choo choo         # reverse: work → home
-choo "kings cross" york     # fuzzy station names work too
+choo config alias.work Moorgate
+choo                            # next trains home → work
+choo choo                       # reverse: work → home
+choo "kings cross" york         # one-off trip, no aliases needed
 ```
 
 ## Commands
@@ -41,13 +47,16 @@ Show next trains between two stations. Defaults to `home` → `work` aliases.
 ```bash
 choo                                 # home → work, now
 choo --on tomorrow                   # home → work, tomorrow
-choo paddington bristol              # fuzzy station names
-choo next paddington bristol --at 08:30   # departing around 08:30
+choo paddington reading              # fuzzy station names
+choo next paddington reading --at 08:30   # departing around 08:30
 choo next KGX YRK --on monday        # CRS codes work too
 choo next KGX YRK --count 10         # show 10 results
 ```
 
-No trains running? Choo automatically shows tomorrow's first services.
+The portal API normally returns a one-hour window from now or `--at`.
+A date without a time starts at midnight and searches the day.
+If the window is empty and you didn't specify a date, Choo checks tomorrow.
+For a later train today, try another `--at` or `--on today`.
 
 ### `choo choo`
 
@@ -66,7 +75,8 @@ Departure board for a station. Same arguments as `next`, but shows all services 
 ```bash
 choo board "kings cross"             # all departures from King's Cross
 choo board "kings cross" york        # filtered to York
-choo board KGX --arrivals            # arrivals instead
+choo board KGX --arrivals            # arrivals at King's Cross
+choo next HHY MOG --arrivals --at 08:00  # arriving at Moorgate from 08:00
 choo board --on tomorrow             # defaults to home station
 ```
 
@@ -85,7 +95,7 @@ Get/set configuration, like `git config`.
 
 ```bash
 choo config alias.home "Highbury & Islington"   # set station alias
-choo config alias.work "London Bridge"
+choo config alias.work "Moorgate"
 choo config next.count 10                       # default number of results
 choo config alias.home                          # get a value
 choo config                                     # list all
@@ -94,7 +104,11 @@ choo config --unset alias.home                  # remove
 
 ### `choo auth`
 
-Guided setup for RTT API credentials. Walks you through registration at [api-portal.rtt.io](https://api-portal.rtt.io/) and verifies your credentials.
+Verifies the portal token before replacing the saved value. The CLI and SDK
+read the same private file (on Linux, normally `~/.config/choo/auth`, mode
+0600). This is a plain-text secret. Each lookup exchanges it for a temporary
+access token. If verification fails, copy the token again, not the dashboard ID.
+If a saved token seems ignored, check the environment overrides below.
 
 ### `choo stations update`
 
@@ -107,7 +121,7 @@ Fetch the latest station data from GitHub (2,599 UK stations).
 | `--at` | `-t` | Time filter (`HH:MM`) |
 | `--on` | `-d` | Date filter (`today`, `tomorrow`, day name, or `YYYY-MM-DD`) |
 | `--count` | `-n` | Number of results (default: 5, configurable via `next.count`) |
-| `--arrivals` | | Show arrivals instead of departures |
+| `--arrivals` | | Arrivals at TO if given, otherwise at the board station (RTT NG) |
 | `--json` | | Output JSON for scripting |
 | `--verbose` | `-v` | Enable debug logging |
 
@@ -125,8 +139,8 @@ Stations can be specified as:
 
 | Key | Example | Description |
 |-----|---------|-------------|
-| `alias.home` | `HIB` or `"Highbury & Islington"` | Station alias |
-| `alias.work` | `LBG` or `"London Bridge"` | Station alias |
+| `alias.home` | `HHY` or `"Highbury & Islington"` | Station alias |
+| `alias.work` | `MOG` or `"Moorgate"` | Station alias |
 | `alias.*` | any CRS | Custom aliases |
 | `next.count` | `5` | Default result count |
 
@@ -134,29 +148,39 @@ Stations can be specified as:
 
 | Variable | Description |
 |----------|-------------|
-| `CHOO_AUTH` | API credentials (`user:password`) |
-| `RTT_AUTH` | API credentials (fallback) |
-| `CHOO_ALIAS_*` | Station aliases (e.g., `CHOO_ALIAS_HOME=HIB`) |
+| `CHOO_AUTH` | RTT portal refresh token (no Bearer prefix) |
+| `RTT_AUTH` | Fallback for CHOO_AUTH; legacy user:password selects v1 only |
+| `CHOO_ALIAS_*` | Station aliases (e.g., `CHOO_ALIAS_HOME=HHY`) |
 
 ## traintimes SDK
 
-Choo is built on the `traintimes` Python SDK, which wraps the [RealTimeTrains Pull API](https://www.realtimetrains.co.uk/about/developer/pull/docs/).
+Install `choo` into your Python environment and run `choo auth` first.
+The SDK translates [Realtime Trains NG](https://realtimetrains.github.io/api-specification/)
+boards and service details into Pydantic models. Some legacy fields are not
+provided by NG. Use the service’s run date, especially around midnight.
 
 ```python
 from traintimes.sdk import Location, Service
 
 # Departures from Highbury & Islington
-response = Location("HIB").get()
+response = Location("HHY").get()
 for svc in response.services:
     print(svc.service_uid, svc.location_detail.gbtt_booked_departure)
 
 # Full calling pattern for a service
-service = Service("C41053", datetime.date.today()).get()
-for loc in service.locations:
-    print(loc.description, loc.gbtt_booked_departure)
+if response.services:
+    first = response.services[0]
+    service = Service(first.service_uid, first.run_date).get()
+    for loc in service.locations:
+        print(loc.description, loc.gbtt_booked_departure or loc.gbtt_booked_arrival)
 ```
 
-The SDK provides Pydantic models for all API responses — see `traintimes/models.py`.
+## Development
+
+Run `uv run ruff check .`, `uv run ruff format --check .` and
+`uv run --group test pytest`. These checks work without API credentials.
+After `choo auth`, use `CHOO_LIVE=1 uv run --group test pytest` to include
+a live station and service lookup. These count towards your quota.
 
 ## Credits
 

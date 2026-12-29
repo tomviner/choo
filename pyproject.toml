@@ -26,6 +26,7 @@ choo = "choo.app:app"
 Homepage = "https://github.com/tomviner/choo"
 
 [dependency-groups]
+dev = ["ruff>=0.14"]
 test = [
   "freezegun",
   "pytest",
@@ -44,7 +45,7 @@ module-name = ["choo", "traintimes"]
 [tool.ruff]
 target-version = "py310"
 force-exclude = true
-exclude = [".venv"]
+exclude = [".venv", "docs/superpowers"]
 
 [tool.ruff.lint]
 select = [

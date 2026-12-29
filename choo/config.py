@@ -9,6 +9,7 @@ Config is stored as a flat JSON object with dotted keys:
 import json
 import os
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from platformdirs import user_config_dir
 
@@ -97,17 +98,25 @@ def config_list() -> dict[str, str]:
 # Convenience functions used by the rest of the app
 
 
-def get_auth() -> tuple[str, str] | None:
-    """Get API credentials. Priority: CHOO_AUTH > RTT_AUTH > config file."""
-    auth_str = os.environ.get("CHOO_AUTH") or os.environ.get("RTT_AUTH")
-    if auth_str:
-        return tuple(auth_str.split(":"))
+def get_auth() -> str | tuple[str, str] | None:
+    """Read an NG refresh token or legacy Basic credentials."""
+    value = os.environ.get("CHOO_AUTH") or os.environ.get("RTT_AUTH")
+    path = _config_dir() / "auth"
+    if not value and path.exists():
+        value = path.read_text().strip()
+    if value and ":" in value:
+        user, password = value.split(":", 1)
+        return user, password
+    return value or None
 
-    auth_file = _config_dir() / "auth"
-    if auth_file.exists():
-        return tuple(auth_file.read_text().strip().split(":"))
 
-    return None
+def save_token(token: str) -> None:
+    """Replace only after verification; never create a world-readable file."""
+    folder = _config_dir()
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with NamedTemporaryFile(mode="w", dir=folder, delete=False) as f:
+        f.write(token)
+    Path(f.name).replace(folder / "auth")
 
 
 def get_aliases() -> dict[str, str]:

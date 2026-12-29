@@ -417,7 +417,7 @@ class TestBoardTomorrowFallback:
             m.get(rm.ANY, json=route_response)
             result = runner.invoke(app, ["board", "HIB"])
         assert result.exit_code == 0
-        assert "No more trains today" in result.output
+        assert "No trains in that window" in result.output
 
     def test_board_tomorrow_api_error(self, monkeypatch):
         monkeypatch.setenv("CHOO_AUTH", "test:test")
@@ -525,7 +525,7 @@ class TestTomorrowFallback:
             m.get(rm.ANY, json=route_response)
             result = runner.invoke(app, ["next", "HIB", "MOG"])
         assert result.exit_code == 0
-        assert "No more trains today" in result.output
+        assert "No trains in that window" in result.output
         assert "14:3" in result.output  # tomorrow's train time
 
     def test_tomorrow_api_error(self, monkeypatch):
@@ -607,33 +607,57 @@ class TestServiceCommandExtended:
 
 
 class TestAuthCommand:
-    def test_auth_saves_credentials_verified(self, monkeypatch, tmp_path):
-        monkeypatch.setattr("choo.config._config_dir", lambda: tmp_path / "choo")
-        with rm.Mocker() as m:
-            m.get(rm.ANY, json=SAMPLE_LOCATION_JSON)
-            result = runner.invoke(app, ["auth"], input="myuser\nmypass\n")
+    def test_auth_fresh_process(self, tmp_path, requests_mock):
+        requests_mock.get(
+            "https://data.rtt.io/api/get_access_token", json={"token": "short-lived"}
+        )
+        result = runner.invoke(app, ["auth"], input="private-token\n")
         assert result.exit_code == 0
         assert "verified" in result.output.lower()
-        auth_file = tmp_path / "choo" / "auth"
-        assert auth_file.exists()
-        assert auth_file.read_text() == "myuser:mypass"
-
-    def test_auth_saves_credentials_verification_fails(self, monkeypatch, tmp_path):
-        monkeypatch.setattr("choo.config._config_dir", lambda: tmp_path / "choo")
-        with patch("choo.app.Location") as mock_loc:
-            mock_loc.return_value.get.side_effect = ResponseError("unauthorized")
-            result = runner.invoke(app, ["auth"], input="myuser\nmypass\n")
-        assert result.exit_code == 0
-        assert "saved but verification failed" in result.output.lower()
-        auth_file = tmp_path / "choo" / "auth"
-        assert auth_file.exists()
-        assert auth_file.read_text() == "myuser:mypass"
-
-    def test_auth_shows_instructions(self, monkeypatch, tmp_path):
-        monkeypatch.setattr("choo.config._config_dir", lambda: tmp_path / "choo")
-        with rm.Mocker() as m:
-            m.get(rm.ANY, json=SAMPLE_LOCATION_JSON)
-            result = runner.invoke(app, ["auth"], input="myuser\nmypass\n")
         assert "api-portal.rtt.io" in result.output
-        assert "realtimetrains.co.uk" in result.output
         assert "non-commercial" in result.output
+        assert "private-token" not in result.output
+        auth_file = tmp_path / "choo" / "auth"
+        assert auth_file.read_text() == "private-token"
+        assert auth_file.stat().st_mode & 0o077 == 0
+
+    def test_auth_rejects_invalid(self, tmp_path, requests_mock):
+        requests_mock.get(rm.ANY, status_code=401)
+        auth_file = tmp_path / "choo" / "auth"
+        auth_file.parent.mkdir()
+        auth_file.write_text("original")
+        result = runner.invoke(app, ["auth"], input="invalid-secret\n")
+        assert result.exit_code == 1
+        assert "Not saved" in result.output
+        assert "invalid-secret" not in result.output
+        assert auth_file.read_text() == "original"
+
+    def test_warns_on_env_override(self, monkeypatch, requests_mock):
+        monkeypatch.setenv("CHOO_AUTH", "override")
+        requests_mock.get(rm.ANY, json={"token": "access"})
+        result = runner.invoke(app, ["auth"], input="private-token\n")
+        assert result.exit_code == 0
+        assert "overrides" in result.output
+        assert requests_mock.last_request.headers["Authorization"] == (
+            "Bearer private-token"
+        )
+
+    def test_rejects_password(self, requests_mock):
+        result = runner.invoke(app, ["auth"], input="username:password\n")
+        assert result.exit_code == 1
+        assert not requests_mock.called
+
+
+def test_invalid_time(mock_location):
+    result = runner.invoke(app, ["next", "PAD", "RDG", "--at", "25:70"])
+    assert result.exit_code == 2
+    assert "HH:MM" in result.output
+
+
+def test_named_commute(mock_location):
+    for key, name in (("home", "Highbury & Islington"), ("work", "Moorgate")):
+        assert runner.invoke(app, ["config", "alias." + key, name]).exit_code == 0
+    assert runner.invoke(app, []).exit_code == 0
+    assert mock_location.last_request.url.endswith("/HHY/to/MOG")
+    assert runner.invoke(app, ["choo"]).exit_code == 0
+    assert mock_location.last_request.url.endswith("/MOG/to/HHY")

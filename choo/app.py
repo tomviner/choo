@@ -19,10 +19,12 @@ from choo.config import (
     get_aliases,
     get_auth,
     get_default_count,
+    save_token,
 )
 from choo.output import format_board, format_next, format_service, stderr_console
 from choo.resolve import AmbiguousStation, StationNotFound, resolve_station
 from choo.stations import load_stations
+from traintimes.ng import exchange
 from traintimes.sdk import Location, ResponseError, Service
 
 
@@ -48,6 +50,7 @@ class _DefaultGroup(typer.core.TyperGroup):
 
 app = typer.Typer(
     name="choo",
+    pretty_exceptions_show_locals=False,
     help="UK train times from your terminal.",
     no_args_is_help=False,
     invoke_without_command=True,
@@ -72,7 +75,7 @@ def version_callback(value: bool):
         raise typer.Exit()
 
 
-def _check_auth() -> tuple[str, str]:
+def _check_auth() -> str | tuple[str, str]:
     auth = get_auth()
     if auth is None:
         stderr_console().print(
@@ -104,10 +107,18 @@ def _resolve_or_exit(station: str) -> str:
         raise typer.Exit(code=1)
 
 
+def _parse_time(at):
+    if at is None:
+        return None
+    try:
+        return _dt.datetime.strptime(at, "%H:%M").time()
+    except ValueError:
+        raise typer.BadParameter("Invalid time. Use HH:MM.") from None
+
+
 def _build_when(at: str | None, on: str | None) -> _dt.date | _dt.datetime | None:
     today = _dt.date.today()
     date_part: _dt.date | None = None
-    time_part: _dt.time | None = None
 
     if on is not None:
         lower = on.lower()
@@ -125,11 +136,11 @@ def _build_when(at: str | None, on: str | None) -> _dt.date | _dt.datetime | Non
             try:
                 date_part = _dt.date.fromisoformat(on)
             except ValueError:
-                raise typer.BadParameter(f"Invalid date: '{on}'. Use YYYY-MM-DD, 'tomorrow', or a day name.")
+                raise typer.BadParameter(
+                    f"Invalid date: '{on}'. Use YYYY-MM-DD, 'tomorrow', or a day name."
+                )
 
-    if at is not None:
-        parts = at.split(":")
-        time_part = _dt.time(int(parts[0]), int(parts[1]))
+    time_part = _parse_time(at)
 
     if date_part and time_part:
         return _dt.datetime.combine(date_part, time_part)
@@ -152,6 +163,7 @@ def _print_interpretation(
     from_name: str,
     to_name: str | None = None,
     when: _dt.date | _dt.datetime | None = None,
+    arrivals: bool = False,
 ) -> None:
     con = stderr_console()
     parts = [f"  {_station_label(from_name)}"]
@@ -164,6 +176,8 @@ def _print_interpretation(
     else:
         now = _dt.datetime.now()
         parts.append(f", {now:%A} at {now:%H:%M}")
+    if arrivals:
+        parts.insert(0, "Arrivals:")
     con.print("".join(parts))
 
 
@@ -182,7 +196,7 @@ def _run_next(
     from_crs = _resolve_or_exit(from_station)
     to_crs = _resolve_or_exit(to_station)
     when = _build_when(at, on)
-    _print_interpretation(from_crs, to_crs, when)
+    _print_interpretation(from_crs, to_crs, when, arrivals)
 
     try:
         response = Location(from_crs, to_crs, when=when, arrivals=arrivals).get()
@@ -204,14 +218,14 @@ def _run_next(
             pass
         if response.services:
             response.services = response.services[:count]
-            stderr_console().print("No more trains today.")
-            _print_interpretation(from_crs, to_crs, tomorrow)
+            stderr_console().print("No trains in that window. Showing tomorrow.")
+            _print_interpretation(from_crs, to_crs, tomorrow, arrivals)
 
     if json:
         typer.echo(_json.dumps(response.model_dump(by_alias=True), default=str))
     else:
         console = Console()
-        format_next(console, response, to_station=to_crs)
+        format_next(console, response, to_station=to_crs, arrivals=arrivals)
 
 
 @app.callback(invoke_without_command=True)
@@ -222,7 +236,11 @@ def main(
     count: Optional[int] = typer.Option(
         None, "--count", "-n", help="Number of results"
     ),
-    arrivals: bool = typer.Option(False, "--arrivals", help="Show arrivals"),
+    arrivals: bool = typer.Option(
+        False,
+        "--arrivals",
+        help="Show arrivals at TO, or at the board station if no TO.",
+    ),
     json: bool = typer.Option(False, "--json", help="Output JSON"),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Show debug logging"),
     version: bool = typer.Option(
@@ -266,7 +284,11 @@ def choo_choo_cmd(
     count: Optional[int] = typer.Option(
         None, "--count", "-n", help="Number of results"
     ),
-    arrivals: bool = typer.Option(False, "--arrivals", help="Show arrivals"),
+    arrivals: bool = typer.Option(
+        False,
+        "--arrivals",
+        help="Show arrivals at TO, or at the board station if no TO.",
+    ),
     json: bool = typer.Option(False, "--json", help="Output JSON"),
 ):
     """Reverse commute — next trains from work to home."""
@@ -302,7 +324,11 @@ def next_cmd(
     count: Optional[int] = typer.Option(
         None, "--count", "-n", help="Number of results"
     ),
-    arrivals: bool = typer.Option(False, "--arrivals", help="Show arrivals"),
+    arrivals: bool = typer.Option(
+        False,
+        "--arrivals",
+        help="Show arrivals at TO, or at the board station if no TO.",
+    ),
     json: bool = typer.Option(False, "--json", help="Output JSON"),
 ):
     """Show next trains between two stations."""
@@ -335,7 +361,11 @@ def board_cmd(
     to_station: Optional[str] = typer.Argument(None, metavar="TO"),
     at: Optional[str] = typer.Option(None, "--at", "-t", help="Time HH:MM"),
     on: Optional[str] = typer.Option(None, "--on", "-d", help="Date"),
-    arrivals: bool = typer.Option(False, "--arrivals", help="Show arrivals"),
+    arrivals: bool = typer.Option(
+        False,
+        "--arrivals",
+        help="Show arrivals at TO, or at the board station if no TO.",
+    ),
     json: bool = typer.Option(False, "--json", help="Output JSON"),
 ):
     """Show departure board for a station."""
@@ -353,7 +383,7 @@ def board_cmd(
     from_crs = _resolve_or_exit(from_station)
     to_crs = _resolve_or_exit(to_station) if to_station else None
     when = _build_when(at, on)
-    _print_interpretation(from_crs, to_crs, when)
+    _print_interpretation(from_crs, to_crs, when, arrivals)
 
     try:
         response = Location(from_crs, to_crs, when=when, arrivals=arrivals).get()
@@ -371,14 +401,14 @@ def board_cmd(
         except ResponseError:
             pass
         if response.services:
-            stderr_console().print("No more trains today.")
-            _print_interpretation(from_crs, to_crs, tomorrow)
+            stderr_console().print("No trains in that window. Showing tomorrow.")
+            _print_interpretation(from_crs, to_crs, tomorrow, arrivals)
 
     if json:
         typer.echo(_json.dumps(response.model_dump(by_alias=True), default=str))
     else:
         console = Console()
-        format_board(console, response)
+        format_board(console, response, arrivals=arrivals)
 
 
 @app.command()
@@ -457,6 +487,8 @@ def config_cmd(
     # Set
     err = stderr_console()
     try:
+        if key.startswith("alias.") and len(value) != 3:
+            value = _resolve_or_exit(value)
         config_set(key, value)
     except ValueError as e:
         err.print(f"[bold red]✗ {e}[/]")
@@ -469,51 +501,25 @@ def config_cmd(
 
 @app.command()
 def auth():
-    """Set up RTT API credentials."""
-    from choo.config import _config_dir
-
+    """Verify and save a Realtime Trains refresh token."""
     err = stderr_console()
-    err.print()
-    err.print("  RTT API Credentials Setup")
-    err.print()
-    err.print("  To use choo, you need a free API token from RealTimeTrains:")
-    err.print()
-    err.print(
-        "  1. Create an account at https://www.realtimetrains.co.uk/\n"
-        "     (if you don't have one)"
-    )
-    err.print("  2. Visit https://api-portal.rtt.io/")
-    err.print("  3. Sign in with your RTT account")
-    err.print("  4. Request an API token")
-    err.print()
-    err.print("  The API is free for personal, non-commercial use.")
-    err.print("  For commercial use, contact hello@realtimetrains.com")
-    err.print()
-    err.print("  Once you have your credentials, enter them below:")
-    err.print()
-
-    username = typer.prompt("  Username")
-    password = typer.prompt("  Password", hide_input=True)
-
-    config_dir = _config_dir()
-    config_dir.mkdir(parents=True, exist_ok=True)
-    auth_file = config_dir / "auth"
-    auth_file.write_text(f"{username}:{password}")
-    auth_file.chmod(0o600)
-
-    console = Console()
-    err.print()
-
-    # Verify credentials with a test API call
+    err.print("1. Open https://api-portal.rtt.io/ and sign in with RTT.")
+    err.print("   New account? Register and enter the code sent by email.")
+    err.print("2. Request new token (free for personal, non-commercial use).")
+    err.print("3. Open the active token. Use Copy, not the ID or your password.")
+    token = typer.prompt("RTT token", hide_input=True).strip()
+    if not token or ":" in token or any(c.isspace() for c in token):
+        err.print("Paste just the token from Token Details.")
+        raise typer.Exit(1)
     try:
-        import os
-
-        os.environ["CHOO_AUTH"] = f"{username}:{password}"
-        Location("PAD").get()
-        console.print("  [green]✓ Credentials saved and verified.[/]")
-    except Exception:
-        console.print("  [yellow]✓ Credentials saved but verification failed.[/]")
-        console.print("  [yellow]  Check your username and password are correct.[/]")
+        exchange(token)
+    except ResponseError as exc:
+        err.print(f"Not saved: {exc.message}")
+        raise typer.Exit(1)
+    save_token(token)
+    err.print("Token verified and saved. Try: choo board PAD")
+    if get_auth() != token:
+        err.print("Note: CHOO_AUTH or RTT_AUTH overrides your saved token.")
 
 
 # ── Stations subcommands ───────────────────────────────────────────

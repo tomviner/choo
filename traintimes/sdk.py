@@ -1,34 +1,26 @@
-import os
-
 import requests
 from dotenv import load_dotenv
 from purl import Template
 
+from choo.config import get_auth
+
+from . import ng
 from .models import (
     LocationRequest,
     LocationResponse,
     ServiceRequest,
     ServiceResponse,
 )
-
-
-class ResponseError(Exception):
-    def __init__(self, message):
-        self.message = message
-        super().__init__(message)
+from .ng import ResponseError as ResponseError
 
 
 load_dotenv()
 
 
 class RTTBase:
-    """Base Class for RealTimeTrains API
+    """RTT NG with a portal token, or legacy v1 with a username:password.
 
-    See https://www.realtimetrains.co.uk/about/developer/pull/docs/
-
-    Apply for API access at https://api.rtt.io/
-    Set environ variable:
-        export RTT_AUTH=user:password
+    Run choo auth or set CHOO_AUTH. The URI templates describe only v1.
     """
 
     # URI template language as per RFC6570
@@ -36,15 +28,10 @@ class RTTBase:
 
     @property
     def auth(self):
-        for var in ('CHOO_AUTH', 'RTT_AUTH'):
-            value = os.environ.get(var)
-            if value:
-                return tuple(value.split(':'))
-        raise ResponseError(
-            "No API credentials found. "
-            "Set CHOO_AUTH or RTT_AUTH environment variable "
-            "(format: user:password)"
-        )
+        auth = get_auth()
+        if not auth:
+            raise ResponseError("No API credentials found. Run choo auth.")
+        return auth
 
     def __init__(self, version='v1', accept='json'):
         self.context = {'version': version, 'accept': accept}
@@ -61,7 +48,7 @@ class RTTBase:
         return self.uri
 
     def get(self):
-        response = requests.get(self.uri, auth=self.auth)
+        response = requests.get(self.uri, auth=self.auth, timeout=15)
         if not response.ok:
             try:
                 json_data = response.json()
@@ -133,6 +120,9 @@ class Location(RTTBase):
             self.add_to_context('arrivals', 'arrivals')
 
     def get(self):
+        auth = self.auth
+        if isinstance(auth, str):
+            return ng.location(self.request, auth)
         json_data = super().get()
         return LocationResponse.model_validate(json_data)
 
@@ -165,5 +155,8 @@ class Service(RTTBase):
         )
 
     def get(self):
+        auth = self.auth
+        if isinstance(auth, str):
+            return ng.service(self.request, auth)
         json_data = super().get()
         return ServiceResponse.model_validate(json_data)

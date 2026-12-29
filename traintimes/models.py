@@ -204,7 +204,7 @@ class ServiceResponse(BaseModel):
     sleeper: str | None = None
     atoc_code: str = Field(alias="atocCode")
     atoc_name: str = Field(alias="atocName")
-    performance_monitored: bool = Field(alias="performanceMonitored")
+    performance_monitored: bool | None = Field(alias="performanceMonitored")
     origin: list[Pair]
     destination: list[Pair]
     locations: list[LocationEvent]

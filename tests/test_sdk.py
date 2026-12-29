@@ -12,6 +12,11 @@ from traintimes.models import (
 from traintimes.sdk import Location, ResponseError, Service
 
 
+@pytest.fixture(autouse=True)
+def legacy_auth(monkeypatch):
+    monkeypatch.setenv("CHOO_AUTH", "test:test")
+
+
 @pytest.fixture
 def dt():
     with freeze_time("2025-10-16 21:52:00"):

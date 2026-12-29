@@ -81,6 +81,7 @@ def format_next(
     console: Console,
     response: LocationResponse,
     to_station: str | None = None,
+    arrivals: bool = False,
 ) -> None:
     """Compact 'next train' display."""
     services = [s for s in response.services if not s.planned_cancel]
@@ -91,9 +92,13 @@ def format_next(
     for i, svc in enumerate(services):
         marker = _MARKERS[i] if i < len(_MARKERS) else f"({i + 1})"
         evt = svc.location_detail
-        dep = _departure_time(evt)
+        dep = _arrival_time(evt) if arrivals else _departure_time(evt)
         plat = f"Plat {evt.platform}" if evt.platform else ""
-        lateness = evt.realtime_gbtt_departure_lateness
+        lateness = (
+            evt.realtime_gbtt_arrival_lateness
+            if arrivals
+            else evt.realtime_gbtt_departure_lateness
+        )
         _CANCEL = ("CANCELLED_CALL", "CANCELLED_PASS")
         cancelled = evt.display_as in _CANCEL if evt.display_as else False
         status = _status_text(lateness, cancelled)
@@ -112,11 +117,11 @@ def format_next(
         console.print(line)
 
 
-def format_board(console: Console, response: LocationResponse) -> None:
+def format_board(console: Console, response: LocationResponse, arrivals=False) -> None:
     """Departure board table."""
     table = Table()
     table.add_column("TIME")
-    table.add_column("DEST")
+    table.add_column("FROM" if arrivals else "DEST")
     table.add_column("PLATFORM")
     table.add_column("STATUS")
     table.add_column("OPERATOR")
@@ -124,10 +129,17 @@ def format_board(console: Console, response: LocationResponse) -> None:
 
     for svc in response.services:
         evt = svc.location_detail
-        dep = _departure_time(evt)
+        dep = _arrival_time(evt) if arrivals else _departure_time(evt)
         dest = _dest_name(svc)
+        if arrivals:
+            origins = svc.origin or evt.origin
+            dest = origins[0].description if origins else ""
         plat = evt.platform or ""
-        lateness = evt.realtime_gbtt_departure_lateness
+        lateness = (
+            evt.realtime_gbtt_arrival_lateness
+            if arrivals
+            else evt.realtime_gbtt_departure_lateness
+        )
         _CANCEL = ("CANCELLED_CALL", "CANCELLED_PASS")
         cancelled = evt.display_as in _CANCEL if evt.display_as else False
         status = _status_text(lateness, cancelled)

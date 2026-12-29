@@ -5,14 +5,32 @@ import pytest
 from freezegun import freeze_time
 from utils import date_in_range
 
+from choo.config import get_auth
 from traintimes.models import LocationResponse, ServiceResponse
 from traintimes.sdk import Location, ResponseError, Service
 
 
-pytestmark = pytest.mark.skipif(
-    "RTT_AUTH" not in os.environ and "CHOO_AUTH" not in os.environ,
-    reason="Integration tests require CHOO_AUTH or RTT_AUTH credentials",
+legacy_only = pytest.mark.skipif(
+    not isinstance(get_auth(), tuple) or os.getenv("CHOO_LIVE") != "1",
+    reason="Opt-in legacy v1 integration suite",
 )
+
+
+@pytest.mark.skipif(
+    os.getenv("CHOO_LIVE") != "1" or not isinstance(get_auth(), str),
+    reason="Set CHOO_LIVE=1 with a portal token for two live lookups",
+)
+def test_live_board_and_calling_pattern():
+    when = datetime.datetime.combine(
+        datetime.date.today() + datetime.timedelta(days=1), datetime.time(9)
+    )
+    board = Location("PAD", when=when).get()
+    assert board.location.crs == "PAD"
+    assert board.services
+    train = board.services[0]
+    details = Service(train.service_uid, train.run_date).get()
+    assert details.service_uid == train.service_uid
+    assert any(stop.crs == "PAD" for stop in details.locations)
 
 
 @pytest.fixture
@@ -46,9 +64,10 @@ def future_dt(frozen_date):
 
 @pytest.fixture
 def service_code(frozen_date):
-    return Location('HIB', when=datetime.datetime.now()).get().services[0].service_uid
+    return Location('HHY', when=datetime.datetime.now()).get().services[0].service_uid
 
 
+@legacy_only
 class TestLocation:
     """Integration tests for all Location endpoint combinations"""
 
@@ -61,72 +80,73 @@ class TestLocation:
 
     def test_station_only(self):
         """Normal queries (live departures): /json/search/<station>"""
-        self.assert_valid_location(Location('HIB').get())
+        self.assert_valid_location(Location('HHY').get())
 
     def test_station_with_to_station(self):
         """Normal queries filtered to a location.
 
         Endpoint: /json/search/<station>/to/<toStation>
         """
-        self.assert_valid_location(Location('HIB', 'CHX').get())
+        self.assert_valid_location(Location('HHY', 'CHX').get())
 
     def test_station_with_date(self, frozen_date):
         """Queries for all services on a specific date.
 
         Endpoint: /json/search/<station>/<year>/<month>/<day>
         """
-        self.assert_valid_location(Location('HIB', when=datetime.date.today()).get())
+        self.assert_valid_location(Location('HHY', when=datetime.date.today()).get())
 
     def test_station_with_to_station_and_date(self, frozen_date):
         """Filtered queries on a specific date"""
-        self.assert_valid_location(Location('HIB', 'CHX', datetime.date.today()).get())
+        self.assert_valid_location(Location('HHY', 'CHX', datetime.date.today()).get())
 
     def test_station_with_datetime(self, frozen_date):
         """Queries for services on a specific date and time.
 
         Endpoint: /json/search/<station>/<year>/<month>/<day>/<time>
         """
-        self.assert_valid_location(Location('HIB', when=datetime.datetime.now()).get())
+        self.assert_valid_location(Location('HHY', when=datetime.datetime.now()).get())
 
     def test_station_with_to_station_and_datetime(self, frozen_date):
         """Filtered queries on a specific date and time"""
         self.assert_valid_location(
-            Location('HIB', 'CHX', datetime.datetime.now()).get()
+            Location('HHY', 'CHX', datetime.datetime.now()).get()
         )
 
     def test_station_with_arrivals(self):
         """Station with /arrivals appended"""
-        self.assert_valid_location(Location('HIB', arrivals=True).get())
+        self.assert_valid_location(Location('HHY', arrivals=True).get())
 
     def test_station_with_date_and_arrivals(self, frozen_date):
         """Date query with /arrivals appended"""
         self.assert_valid_location(
-            Location('HIB', when=datetime.date.today(), arrivals=True).get()
+            Location('HHY', when=datetime.date.today(), arrivals=True).get()
         )
 
     def test_station_with_datetime_and_arrivals(self, frozen_date):
         """Datetime query with /arrivals appended"""
         self.assert_valid_location(
-            Location('HIB', when=datetime.datetime.now(), arrivals=True).get()
+            Location('HHY', when=datetime.datetime.now(), arrivals=True).get()
         )
 
     def test_station_with_to_station_datetime_and_arrivals(self, frozen_date):
         """Full combination: filtered query with date/time and arrivals"""
         self.assert_valid_location(
-            Location('HIB', 'CHX', datetime.datetime.now(), True).get()
+            Location('HHY', 'CHX', datetime.datetime.now(), True).get()
         )
 
     def test_before_available_window(self, past_dt):
         with pytest.raises(ResponseError) as exc:
-            assert Location('HIB', 'CHX', past_dt).get()
+            assert Location('HHY', 'CHX', past_dt).get()
         assert exc.value.message == 'Not Found'
 
     def test_after_available_window(self, future_dt):
         with pytest.raises(ResponseError) as exc:
-            assert Location('HIB', 'CHX', future_dt).get()
+            assert Location('HHY', 'CHX', future_dt).get()
         assert exc.value.message == 'Not Found'
 
 
+@legacy_only
 class TestService:
     """Integration tests for the service endpoint.
 

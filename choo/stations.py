@@ -76,6 +76,7 @@ def fuzzy_search(query: str, limit: int = 5) -> list[tuple[str, str, float]]:
         query,
         name_to_crs.keys(),
         scorer=fuzz.WRatio,
+        processor=str.casefold,
         limit=limit,
     )
     return [(name, name_to_crs[name], score) for name, score, _ in results]

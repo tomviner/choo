@@ -20,6 +20,4 @@ jobs:
       - name: Format check
         run: uv run ruff format --check .
       - name: Test
-        env:
-          RTT_AUTH: ${{ secrets.RTT_AUTH }}
         run: uv run --group test pytest

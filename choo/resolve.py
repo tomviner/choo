@@ -30,7 +30,7 @@ def resolve_station(input_: str) -> str:
     # 1 & 2: Check aliases
     aliases = get_aliases()
     if input_.lower() in aliases:
-        return aliases[input_.lower()]
+        input_ = aliases[input_.lower()]
 
     # 3: CRS code passthrough
     if _CRS_RE.match(input_):
@@ -45,6 +45,9 @@ def resolve_station(input_: str) -> str:
 
     if best_score < _FUZZY_THRESHOLD:
         raise StationNotFound(input_, results)
+
+    if best_score == 100 or best_name.casefold() == "london " + input_.casefold():
+        return best_crs
 
     # Check for ambiguity
     if len(results) > 1:
