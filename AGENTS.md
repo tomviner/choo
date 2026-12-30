@@ -24,6 +24,7 @@
   the relevant change and any open follow-up. A closed investigation does
   not mean its proposed feature shipped.
 
+Show the command above terminal output in examples, previews and screenshots.
 Write for someone using Choo today. Explain how it works, not how it
 changed. Keep history in the changelog only: one short line per release.
 

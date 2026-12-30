@@ -1,6 +1,7 @@
 """The sample is explicit, offline, and cannot be mistaken for live output."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -67,7 +68,14 @@ def test_demo_html_matches_public_preview(offline):
     assert "href=" not in result.stdout
     assert "<script" not in result.stdout
     preview = Path(__file__).parents[1] / "docs" / "demo.html"
-    assert result.stdout == preview.read_text(encoding="utf-8")
+    # The website supplies the shell prompt; the CLI must not echo itself.
+    before, prompt, output = preview.read_text(encoding="utf-8").partition(
+        "<pre><code>"
+    )
+    command, newline, rest = output.partition("\n")
+    assert prompt and newline
+    assert re.sub(r"<[^>]+>", "", command) == "$ uvx choo demo"
+    assert before + prompt + rest == result.stdout
 
 
 @pytest.mark.parametrize("args", [["demo", "PAD"], ["demo", "--html", "--json"]])
