@@ -374,6 +374,10 @@ a live station and service lookup. These count towards your quota.
 
 ## Release history
 
+### 0.4.0 — 2026-12-30
+
+- Follow a train with `choo watch`. Mixed-case aliases work and empty overrides no longer hide saved stations.
+
 ### 0.3.3 — 2026-12-30
 
 - Try `choo demo` offline with clearly labelled fake trains.

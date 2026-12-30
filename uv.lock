@@ -109,7 +109,7 @@ wheels = [
 
 [[package]]
 name = "choo"
-version = "0.3.3"
+version = "0.4.0"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },
