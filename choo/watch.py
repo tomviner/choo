@@ -7,7 +7,16 @@ from rich.console import Console
 from rich.live import Live
 from rich.text import Text
 
-from choo.output import _names, _reasons, _service_time, _stop_notice
+from choo.output import (
+    _call,
+    _clock,
+    _names,
+    _platform,
+    _reasons,
+    _service_time,
+    _stop_notice,
+    _train_progress,
+)
 from traintimes.models import GB_TIME, JourneyProgress, ServiceResponse
 from traintimes.ng import TemporaryError
 from traintimes.sdk import ResponseError, Service
@@ -70,27 +79,79 @@ def _arrival(line, label, stop, service):
         line.append(f" — {notice}", style="bold")
 
 
-def _read(request: Service, destination: str | None):
+def _report(request: Service, destination: str | None):
     service = request.get()
     if (service.service_uid, service.run_date) != (
         request.request.service_uid,
         request.request.date,
     ):
         raise ResponseError("RTT returned a different train or date.")
-    progress = service.progress(destination)
-    return _snapshot(service, progress), progress.finished
+    return service, service.progress(destination)
+
+
+def _stop_data(service, stop, departure=False):
+    clock, status, timed = _call(stop, not departure, service.run_date)
+    booked = _clock(
+        stop.gbtt_booked_departure if departure else stop.gbtt_booked_arrival,
+        stop.gbtt_booked_departure_date if departure else stop.gbtt_booked_arrival_date,
+        service.run_date,
+    )
+    return {
+        "name": stop.description or stop.tiploc,
+        "time": clock,
+        "scheduled": booked,
+        "status": status.plain.split()[0] if timed else status.plain,
+        "delay": stop.realtime_gbtt_departure_lateness
+        if departure
+        else stop.realtime_gbtt_arrival_lateness,
+        "platform": _platform(stop, timed, service.system_status),
+        "notice": _stop_notice(stop),
+        "progress": _train_progress(service, stop, not departure) if timed else "",
+        "event": "departure" if departure else "arrival",
+    }
+
+
+def _refresh(request, destination):
+    target = f" {destination}" if destination else ""
+    return (
+        f"choo watch {request.request.service_uid}{target} --on {request.request.date}"
+    )
+
+
+def watch_snapshot(request: Service, destination: str | None) -> dict:
+    """One read for both a structured display and its plain-text equivalent."""
+    service, progress = _report(request, destination)
+    last = progress.last_report
+    refresh = None if progress.finished else _refresh(request, destination)
+    text = _snapshot(service, progress).plain + "\n"
+    if refresh:
+        text += f"Refresh: {refresh}\n"
+    return {
+        "serviceUid": service.service_uid,
+        "runDate": service.run_date.isoformat(),
+        "operator": service.atoc_name,
+        "origin": _names(service.origin),
+        "terminus": _names(service.destination),
+        "limited": bool(service.system_status and service.system_status.degraded),
+        "reasons": _reasons(service.reasons),
+        "lastReport": _stop_data(service, last, bool(last.realtime_departure_actual))
+        if last
+        else None,
+        "upcoming": [_stop_data(service, s) for s in progress.upcoming],
+        "cancelled": [s.description or s.tiploc for s in progress.cancelled],
+        "destination": _stop_data(service, progress.destination),
+        "finished": progress.finished,
+        "refresh": refresh,
+        "text": text,
+    }
 
 
 def follow(request: Service, destination: str | None, console: Console) -> None:
     if not console.is_interactive or not console.file.isatty():
-        view, finished = _read(request, destination)
-        console.print(view)
-        if not finished:
-            uid = request.request.service_uid
-            target = f" {destination}" if destination else ""
-            console.print(
-                Text(f"Refresh: choo watch {uid}{target} --on {request.request.date}")
-            )
+        service, progress = _report(request, destination)
+        console.print(_snapshot(service, progress))
+        if not progress.finished:
+            console.print(Text(f"Refresh: {_refresh(request, destination)}"))
         return
     try:
         with Live(console=console, auto_refresh=False) as display:
@@ -105,7 +166,8 @@ def _monitor(request, destination, display):
     while True:
         checks += 1
         try:
-            view, finished = _read(request, destination)
+            service, progress = _report(request, destination)
+            view, finished = _snapshot(service, progress), progress.finished
             failures = 0
         except TemporaryError as exc:
             failures += 1

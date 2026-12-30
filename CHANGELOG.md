@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Watch supports JSON snapshots. Future reports no longer count as arrivals or departures.
+
 ## 0.4.1 — 2026-12-30
 
 - Compact HTML journeys identify each train and your stop for Watch.

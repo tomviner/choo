@@ -204,6 +204,10 @@ Press Ctrl+C to stop. A recorded arrival, cancellation of your stop or a later
 report beyond it ends the watch. Connection failures get two retries; a rate
 limit stops the watch. Redirected output gives one snapshot, not a background job.
 
+Use `choo watch Q43707 GLD --json` for one snapshot with the destination,
+last report, upcoming stops, cancellations and a dated refresh command.
+Future timestamps never count as proof of arrival or departure.
+
 In Python, call `Service(uid, start_date).get().progress("GLD")` for one
 snapshot. It provides `last_report`, `upcoming`, `cancelled`, `destination` and
 `finished`. Omit the station code for the final advertised arrival.

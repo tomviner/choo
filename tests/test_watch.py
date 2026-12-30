@@ -1,5 +1,6 @@
 """Offline and simulated terminal journeys."""
 
+import json
 from datetime import date
 from io import StringIO
 from unittest.mock import Mock, patch
@@ -210,3 +211,38 @@ def test_interrupt(terminal):
     wait.side_effect = KeyboardInterrupt
     follow(req, None, console)
     assert "Watch stopped" in console.file.getvalue()
+
+
+def test_watch_snapshot_one_call(cli):
+    cli.return_value = train(
+        call("WAT", realtimeDeparture="2032", realtimeDepartureActual=True),
+        call("CLJ", arrivalCancelled=True),
+        call("WIM", realtimeArrival="2103", realtimeGbttArrivalLateness=3),
+        call(
+            "SUR",
+            realtimeArrival="2109",
+            realtimeGbttArrivalLateness=9,
+            platform="D",
+            platformConfirmed=False,
+        ),
+        call("GLD"),
+    )
+    result = CliRunner().invoke(app, [*CMD, "SUR", "--json"])
+    assert result.exit_code == 0 and cli.call_count == 1
+    snap = json.loads(result.stdout)
+    assert snap["destination"]["name"] == "SUR"
+    assert snap["destination"]["delay"] == 9
+    assert snap["destination"]["platform"] == "D (unconfirmed)"
+    assert snap["lastReport"]["event"] == "departure"
+    assert snap["upcoming"][0]["time"] == "21:03"
+    assert snap["cancelled"] == ["CLJ"]
+    assert snap["refresh"] == "choo watch Q43707 SUR --on 2026-12-30"
+    assert snap["refresh"] in snap["text"]
+
+
+def test_cancelled_snapshot(cli):
+    cli.return_value = train(call("SUR", arrivalCancelled=True))
+    snap = json.loads(CliRunner().invoke(app, [*CMD, "--json"]).stdout)
+    assert snap["finished"] and snap["refresh"] is None
+    assert snap["lastReport"] is None and snap["destination"]["status"] == "Cancelled"
+    assert "Refresh" not in snap["text"]

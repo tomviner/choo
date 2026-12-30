@@ -140,13 +140,17 @@ def _timings(data, direction, health):
     actual = part.get("realtimeActual")
     forecast = part.get("realtimeForecast")
     booked = part.get("scheduleAdvertised")
+    now = datetime.now(timezone.utc)
+    # An impossible report must not advance a watch or end it early.
+    if actual and _instant(actual) > now:
+        actual = None
+        if not forecast:
+            missing = True
     expected = None
     if not cancelled and not missing:
         expected = actual
         if not actual and forecast and not health.degraded:
-            if _instant(forecast) >= datetime.now(timezone.utc).replace(
-                second=0, microsecond=0
-            ):
+            if _instant(forecast) >= now.replace(second=0, microsecond=0):
                 expected = forecast
     delay = None
     if booked and expected:

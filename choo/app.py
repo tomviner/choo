@@ -41,7 +41,7 @@ from choo.output import (
 )
 from choo.resolve import AmbiguousStation, StationNotFound, resolve_station
 from choo.stations import load_stations
-from choo.watch import follow
+from choo.watch import follow, watch_snapshot
 from traintimes.models import GB_TIME, LocationResponse, journey_time
 from traintimes.ng import exchange
 from traintimes.sdk import Location, ResponseError, Service, station_url
@@ -578,13 +578,17 @@ def watch(
     uid: str = typer.Argument(..., metavar="UID", help="Train UID from choo board"),
     destination: Optional[str] = typer.Argument(None, metavar="DEST"),
     on: Optional[str] = typer.Option(None, "--on", "-d", help="Train start date"),
+    use_json: bool = typer.Option(False, "--json", help="One progress snapshot"),
 ):
     """Follow one train to your stop. Refresh every 90s; Ctrl+C to stop."""
     request = _service_request(uid, on)
     target = _resolve_or_exit(destination) if destination else None
-    _check_auth(export=False)
+    _check_auth(export=use_json)
     try:
-        follow(request, target, Console())
+        if use_json:
+            typer.echo(_json.dumps(watch_snapshot(request, target)))
+        else:
+            follow(request, target, Console())
     except (ResponseError, ValueError) as exc:
         stderr_console().print(Text(f"Watch stopped: {exc}"))
         raise typer.Exit(1) from None

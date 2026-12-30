@@ -262,7 +262,7 @@ def test_partial_cancellation(api, display):
     assert detail["cancelReasonCode"] == "TB"
 
 
-@freeze_time("2026-07-14 22:00")
+@freeze_time("2026-07-14 22:59")
 def test_overnight_prediction_and_reported_time(api):
     dep = dict(
         scheduleAdvertised="2026-07-14T23:58:00+01:00",
@@ -814,7 +814,7 @@ def test_one_origin_date_per_board(api):
     assert "choo service A11111 --on 2026-12-30" in board
 
 
-@freeze_time("2026-07-14 22:00")
+@freeze_time("2026-07-14 23:03")
 def test_board_and_service_distinguish_midnight_in_british_summer_time(api):
     # The UTC day does not change. The UK calendar day does.
     timing = dict(
@@ -831,8 +831,8 @@ def test_board_and_service_distinguish_midnight_in_british_summer_time(api):
         BASE + "gb-nr/service",
         json={"service": dict(item, locations=[dict(item, location=STOP)])},
     )
-    assert "15 Jul 00:02" in run_cli("HHY", "MOG", "--arrivals")
-    assert "15 Jul" in run_cli("board", "MOG", "--arrivals")
+    assert "15 Jul 00:02" in run_cli("HHY", "MOG", "--arrivals", "--on", "2026-07-14")
+    assert "15 Jul" in run_cli("board", "MOG", "--arrivals", "--on", "2026-07-14")
     assert "23:58 → 15 Jul 00:02" in run_cli("service", "A11111")
     call = Service("A11111", date(2026, 7, 14)).get().locations[0]
     assert call.gbtt_booked_arrival_date == date(2026, 7, 14)
@@ -949,7 +949,7 @@ def test_reported_coaches_per_stop(api, count, valid):
         "split",
     ],
 )
-@freeze_time("2026-12-30 07:50")
+@freeze_time("2026-12-30 07:56")
 def test_no_boarding_length_when_unreliable_or_irrelevant(api, case):
     meta = dict(
         META,
@@ -1082,7 +1082,7 @@ def test_live_progress(api, status, code, label):
 
 
 @pytest.mark.parametrize("case", ["actual", "cancelled", "staff", "bus", "unknown"])
-@freeze_time("2026-12-30 07:50")
+@freeze_time("2026-12-30 07:56")
 def test_no_misleading_train_progress(api, case):
     dep = dict(
         DEP, realtimeForecast=DEP["scheduleAdvertised"], isCancelled=case == "cancelled"
@@ -1196,3 +1196,21 @@ def test_service_unmatched_or_conflicting_cancellation_causes(api):
     row = run_cli("service", "A11111").split("Moorgate")[-1]
     assert "Fog" not in row and "Snow" not in row
     assert row.count("Cancelled") == 2
+
+
+@pytest.mark.parametrize("forecast", [None, "2026-12-30T21:36:00Z"])
+@freeze_time("2026-12-30 21:30:09")
+def test_future_actual_cannot_finish_a_watch(api, forecast):
+    timing = dict(
+        scheduleAdvertised="2026-12-30T21:23:00Z",
+        realtimeActual="2026-12-30T21:34:00Z",
+        realtimeForecast=forecast,
+    )
+    stop = dict(
+        ITEM, location=STOP, temporalData={"arrival": timing, "displayAs": "CALL"}
+    )
+    api.get(BASE + "gb-nr/service", json={"service": dict(ITEM, locations=[stop])})
+    progress = Service("A11111", date(2026, 12, 30)).get().progress("MOG")
+    assert not progress.finished and progress.last_report is None
+    assert progress.destination.realtime_arrival == ("2136" if forecast else None)
+    assert not progress.destination.realtime_arrival_actual
