@@ -120,6 +120,24 @@ def _platform(event: LocationEvent, timed: bool, health) -> str:
     return event.platform
 
 
+def _boarding_platform(service, arrivals, timed, health, separator=" · "):
+    event = service.location_detail
+    platform = _platform(event, timed, health)
+    count = event.number_of_vehicles
+    if (
+        platform
+        and event.platform_confirmed
+        and count
+        and not arrivals
+        and not event.realtime_departure_actual
+        and not event.public_associations
+        and service.service_type == "train"
+    ):
+        coaches = "1 coach" if count == 1 else f"{count} coaches"
+        return f"{platform}{separator}{coaches}"
+    return platform
+
+
 def _reasons(reasons):
     labels = {"CANCEL": "cancellation", "DELAY": "delay"}
     entries = []
@@ -169,7 +187,7 @@ def format_next(
         evt = svc.location_detail
         dep, status, timed = _call(evt, arrivals, reference, svc.planned_cancel)
         timed = timed and svc.is_passenger
-        plat = _platform(evt, timed, response.system_status)
+        plat = _boarding_platform(svc, arrivals, timed, response.system_status)
         countdown = (
             f"{svc.countdown_minutes}m"
             if timed and svc.countdown_minutes is not None
@@ -204,7 +222,7 @@ def format_board(console: Console, response: LocationResponse, arrivals=False) -
     table = Table()
     table.add_column("TIME", min_width=6)
     table.add_column("FROM" if arrivals else "DEST")
-    table.add_column("PLATFORM")
+    table.add_column("PLATFORM", min_width=10)
     table.add_column("STATUS", min_width=10)
     table.add_column("OPERATOR")
     today = datetime.now(GB_TIME).date()
@@ -219,7 +237,7 @@ def format_board(console: Console, response: LocationResponse, arrivals=False) -
         dep, status, timed = _call(evt, arrivals, reference, svc.planned_cancel)
         dest = _endpoints(svc, arrivals)
         timed = timed and svc.is_passenger
-        plat = _platform(evt, timed, response.system_status)
+        plat = _boarding_platform(svc, arrivals, timed, response.system_status, "\n")
         if mode := _mode(svc):
             status = Text(mode + "\n", style="bold") + status
         if _request_stop(evt, svc.is_passenger):

@@ -189,6 +189,7 @@ class LocationEvent(BaseModel):
     realtime_pass_no_report: bool | None = Field(
         default=None, alias="realtimePassNoReport"
     )
+    number_of_vehicles: int | None = Field(default=None, alias="numberOfVehicles")
     platform: str | None = None
     platform_confirmed: bool | None = Field(default=None, alias="platformConfirmed")
     platform_changed: bool | None = Field(default=None, alias="platformChanged")

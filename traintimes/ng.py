@@ -189,6 +189,7 @@ def _call_type(data, direction):
 def _event(item, station, direction, health):
     data = item["temporalData"]
     metadata = item.get("locationMetadata") or {}
+    vehicles = metadata.get("numberOfVehicles")
     platform = metadata.get("platform") or {}
     actual = platform.get("actual")
     planned = platform.get("planned")
@@ -207,6 +208,7 @@ def _event(item, station, direction, health):
         ),
         reasons=item.get("reasons") or [],
         isRequestStop=metadata.get("isRequestStop"),
+        numberOfVehicles=vehicles if type(vehicles) is int and vehicles > 0 else None,
         callType=_call_type(data, direction),
         publicAssociations=_public_associations(item),
         cancelReasonCode=(data.get(direction) or {}).get("cancellationReasonCode"),

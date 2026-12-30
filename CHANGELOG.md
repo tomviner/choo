@@ -4,6 +4,8 @@ Passenger and Python API changes, newest first. [Open issues](https://github.com
 
 ## Unreleased
 
+- See the reported coach count beside a confirmed departure platform when available. The SDK and JSON include passenger vehicle counts per stop.
+
 ## 0.2.7 — 2026-12-30
 
 - Boards show which start date to use with `choo service` for overnight trains and journeys on other days.

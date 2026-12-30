@@ -40,9 +40,10 @@ same public classes. Its `.uri` property describes v1, not the NG request.
   after midnight may belong to a train that started the previous day.
   Choo keeps each scheduled and live UK call date separately from that
   origin date. It doesn't estimate dates from legacy HHMM strings.
-- **Worth checking next:** NG defines a passenger vehicle count at a stop.
-  Check coverage and reliability before promising train length;
-  a count doesn't identify the right coach.
+- **How long is the train?** NG can report `locationMetadata.numberOfVehicles`
+  at a stop. Counts were present for 86 of 102 trains on a sample Clapham
+  Junction board. A matching service lookup agreed there, but this is not a
+  physical check. Missing counts stay unknown. See [#23](https://github.com/tomviner/choo/issues/23).
 - **Not requested:** generic cross-network queries, reference stop lists
   (station matching works offline), detailed mode, allocations and Know Your
   Train facilities. Some require additional entitlements. Choo doesn't

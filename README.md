@@ -92,6 +92,10 @@ In Python, pass a timezone-aware `datetime` to `Location` for an exact instant.
 - **Replacement bus** and **Scheduled bus** are distinct from trains. If
   RTT only says **Bus**, Choo does not guess which. **Not for passengers**
   means you cannot board; no platform or countdown is shown for that service.
+- **10 coaches** beside a confirmed platform is the reported passenger
+  vehicle count at that stop, not a guarantee or a guide to coach positions.
+  Choo shows it for forecast train departures without an advertised split or
+  join at the stop. It doesn't assume the same length for the whole journey.
 - **Request stop** means the service may not stop automatically. Check the
   operator’s instructions before travelling. In `choo service`, **Set down only**
   means you can't board; **Pick up only** means you can't get off.
@@ -117,6 +121,8 @@ from a forecast. `realtimeDepartureNoReport` preserves RTT's missing report flag
 `serviceType` remains `train`, `bus` or `ship`. `modeType` preserves the portal
 API detail (e.g. `REPLACEMENT_BUS`); it can be null when unavailable.
 Check `isPassenger` before treating a service as a journey option.
+Each stop's `number_of_vehicles` (JSON: `numberOfVehicles`) retains a positive
+count if reported, even when it isn't suitable for boarding advice.
 At each stop, `isRequestStop` is null if unknown. `callType` uses RTT's live
 restriction when supplied, otherwise the scheduled one. Cancelled calls retain
 the scheduled type so you can still see the cancellation.

@@ -890,3 +890,92 @@ def test_reason_is_scoped_to_service_not_board(api):
     output = run_cli("service", "A11111")
     assert "Service reasons: delay (AB)" in output
     assert "Board reasons" not in output and "None" not in output
+
+
+@pytest.mark.parametrize(
+    "count, valid",
+    [
+        (1, 1),
+        (10, 10),
+        (None, None),
+        (0, None),
+        (-1, None),
+        (True, None),
+        ("10", None),
+        (2.5, None),
+    ],
+)
+@freeze_time("2026-12-30 07:50")
+def test_reported_coaches_per_stop(api, count, valid):
+    meta = dict(ITEM["locationMetadata"], numberOfVehicles=count)
+    dep = dict(DEP, realtimeForecast=DEP["scheduleAdvertised"])
+    item = dict(
+        ITEM, locationMetadata=meta, temporalData=dict(departure=dep, displayAs="CALL")
+    )
+    api.get(BASE + "gb-nr/location", json=dict(BOARD, services=[item]))
+    api.get(
+        BASE + "gb-nr/service",
+        json={
+            "service": dict(
+                ITEM, locations=[dict(item, location=START), dict(ITEM, location=STOP)]
+            )
+        },
+    )
+    calls = Service("A11111", date(2026, 12, 30)).get().locations
+    assert [call.number_of_vehicles for call in calls] == [valid, None]
+    data = json.loads(run_cli("board", "HHY", "--json"))["services"][0]
+    assert data["locationDetail"]["numberOfVehicles"] == valid
+    for command in ["board", "next"]:
+        text = run_cli(command, "HHY", "MOG")
+        if valid:
+            assert ("1 coach" if valid == 1 else "10 coaches") in text
+            assert "1 coaches" not in text
+            assert ("0 · " in text) == (command == "next")
+        else:
+            assert "coach" not in text
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "cancelled",
+        "arrived",
+        "departed",
+        "degraded",
+        "planned",
+        "bus",
+        "staff",
+        "unconfirmed",
+        "split",
+    ],
+)
+@freeze_time("2026-12-30 07:50")
+def test_no_boarding_length_when_unreliable_or_irrelevant(api, case):
+    meta = dict(
+        META,
+        inPassengerService=case != "staff",
+        modeType="REPLACEMENT_BUS" if case == "bus" else "TRAIN",
+    )
+    dep = dict(DEP, isCancelled=case == "cancelled")
+    if case != "planned":
+        dep["realtimeForecast"] = DEP["scheduleAdvertised"]
+    if case == "departed":
+        dep["realtimeActual"] = DEP["scheduleAdvertised"]
+    platform = {"planned": "1"} if case == "unconfirmed" else {"actual": "1"}
+    item = dict(
+        ITEM,
+        scheduleMetadata=meta,
+        locationMetadata=dict(platform=platform, numberOfVehicles=10),
+        temporalData=dict(departure=dep, arrival=ARR, displayAs="CALL"),
+    )
+    if case == "split":
+        item["associatedServices"] = [
+            {"associationData": {"associationType": "DIVIDE_INTO", "isPublic": True}}
+        ]
+    health = {"rttCore": "SCHEDULE_ONLY"} if case == "degraded" else {}
+    api.get(
+        BASE + "gb-nr/location", json=dict(BOARD, services=[item], systemStatus=health)
+    )
+    options = ["--arrivals"] if case == "arrived" else []
+    assert "10 coaches" not in run_cli("HHY", "MOG", *options)
+    assert "10 coaches" not in run_cli("board", "HHY", "MOG", *options)
