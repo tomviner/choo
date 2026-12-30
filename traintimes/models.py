@@ -12,11 +12,33 @@ import datetime as _dt
 import re
 from enum import Enum
 from typing import Annotated
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 _SERVICE_UID_RE = re.compile(r"^[A-Z][0-9]{5}$")
+
+
+GB_TIME = ZoneInfo("Europe/London")
+
+
+def clock_change_hour(when: _dt.datetime) -> bool:
+    """Is this UK wall time skipped in spring or repeated in autumn?"""
+    local = when.replace(tzinfo=GB_TIME)
+    return local.replace(fold=0).utcoffset() != local.replace(fold=1).utcoffset()
+
+
+def journey_time(when: _dt.datetime) -> _dt.datetime:
+    """Interpret naive times in Britain, preserving explicit instants."""
+    if when.utcoffset() is not None:
+        return when.astimezone(_dt.timezone.utc).astimezone(GB_TIME)
+    if clock_change_hour(when):
+        raise ValueError(
+            "UK clocks change that day: this time is skipped or repeated. "
+            "Choose a time outside 01:00–01:59 or search the date without a time."
+        )
+    return when
 
 
 class ServiceType(str, Enum):
@@ -268,8 +290,9 @@ class LocationRequest(BaseModel):
         date: _dt.date | None = None
         time: _dt.time | None = None
         if isinstance(when, _dt.datetime):
+            when = journey_time(when)
             date = when.date()
-            time = when.time().replace(second=0, microsecond=0)
+            time = when.timetz().replace(second=0, microsecond=0)
         elif isinstance(when, _dt.date):
             date = when
         elif when is not None:

@@ -1,4 +1,5 @@
 import re
+from datetime import datetime
 
 import requests
 from dotenv import load_dotenv
@@ -12,6 +13,7 @@ from .models import (
     LocationResponse,
     ServiceRequest,
     ServiceResponse,
+    clock_change_hour,
 )
 from .ng import ResponseError as ResponseError
 
@@ -132,6 +134,12 @@ class Location(RTTBase):
         auth = self.auth
         if isinstance(auth, str):
             return ng.location(self.request, auth)
+        if self.request.time and clock_change_hour(
+            datetime.combine(self.request.date, self.request.time)
+        ):
+            raise ResponseError(
+                "Legacy RTT cannot distinguish the UK clock change hour."
+            )
         json_data = super().get()
         return LocationResponse.model_validate(json_data)
 

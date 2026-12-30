@@ -32,7 +32,7 @@ from choo.output import (
 )
 from choo.resolve import AmbiguousStation, StationNotFound, resolve_station
 from choo.stations import load_stations
-from traintimes.models import LocationResponse
+from traintimes.models import GB_TIME, LocationResponse, journey_time
 from traintimes.ng import exchange
 from traintimes.sdk import Location, ResponseError, Service, station_url
 
@@ -79,7 +79,7 @@ def journey_help():
   choo board PAD                Departures from London Paddington
   choo board PAD --arrivals     Arrivals at London Paddington
 
-Planning ahead
+Planning ahead (UK local time)
   choo HHY MOG --on tomorrow --at 08:00
     Leave Highbury & Islington around 08:00.
   choo HHY MOG --on tomorrow --at 08:00 --arrivals
@@ -161,7 +161,7 @@ def _parse_time(at):
 
 
 def _build_when(at: str | None, on: str | None) -> _dt.date | _dt.datetime | None:
-    today = _dt.date.today()
+    today = _dt.datetime.now(GB_TIME).date()
     date_part: _dt.date | None = None
 
     if on is not None:
@@ -186,13 +186,12 @@ def _build_when(at: str | None, on: str | None) -> _dt.date | _dt.datetime | Non
 
     time_part = _parse_time(at)
 
-    if date_part and time_part:
-        return _dt.datetime.combine(date_part, time_part)
-    if date_part:
+    if time_part is None:
         return date_part
-    if time_part:
-        return _dt.datetime.combine(today, time_part)
-    return None
+    try:
+        return journey_time(_dt.datetime.combine(date_part or today, time_part))
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc), param_hint="--at") from None
 
 
 def _station_label(crs: str) -> Text:
@@ -222,7 +221,7 @@ def _print_interpretation(
     elif isinstance(when, _dt.date):
         parts.append(f", {when:%A %d %b}")
     else:
-        now = _dt.datetime.now()
+        now = _dt.datetime.now(GB_TIME)
         parts.append(f", {now:%A} at {now:%H:%M}")
     con.print(parts)
 
@@ -246,7 +245,7 @@ def _lookup(
     if response.services or on is not None:
         return response
 
-    tomorrow = _dt.date.today() + _dt.timedelta(days=1)
+    tomorrow = _dt.datetime.now(GB_TIME).date() + _dt.timedelta(days=1)
     err = stderr_console()
     try:
         following = Location(from_crs, to_crs, when=tomorrow, arrivals=arrivals).get()
@@ -462,7 +461,7 @@ def service(
 ):
     """Full calling pattern for a service."""
     _check_auth()
-    date = _dt.date.today()
+    date = _dt.datetime.now(GB_TIME).date()
     if on:
         when = _build_when(at=None, on=on)
         if isinstance(when, _dt.datetime):

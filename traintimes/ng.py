@@ -1,11 +1,10 @@
 """Translate RTT NG's GB rail responses into Choo's public SDK models."""
 
 from datetime import datetime, time, timezone
-from zoneinfo import ZoneInfo
 
 import requests
 
-from .models import LocationResponse, ServiceResponse, SystemStatus
+from .models import GB_TIME, LocationResponse, ServiceResponse, SystemStatus
 
 
 BASE = "https://data.rtt.io/"
@@ -78,14 +77,14 @@ def _instant(value):
     # NG accepts offsets and UTC; unqualified GB calls are UK wall times.
     dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=ZoneInfo("Europe/London"))
+        dt = dt.replace(tzinfo=GB_TIME)
     return dt.astimezone(timezone.utc)
 
 
 def _hhmm(value):
     if not value:
         return None
-    return _instant(value).astimezone(ZoneInfo("Europe/London")).strftime("%H%M")
+    return _instant(value).astimezone(GB_TIME).strftime("%H%M")
 
 
 def _pairs(stops):
@@ -206,7 +205,12 @@ def _params(req):
         start = datetime.combine(req.date, req.time or time.min)
         params["timeFrom"] = start.isoformat()
         if req.time is None:
-            params["timeWindow"] = 1439
+            # RTT counts elapsed minutes and caps a query at 23h59. Don't
+            # include tomorrow's first hour on the spring clock change.
+            midnight = start.replace(tzinfo=GB_TIME)
+            end = midnight.replace(hour=23, minute=59)
+            elapsed = end.astimezone(timezone.utc) - midnight.astimezone(timezone.utc)
+            params["timeWindow"] = min(1439, int(elapsed.total_seconds() / 60))
     return params
 
 

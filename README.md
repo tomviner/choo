@@ -69,7 +69,12 @@ choo next KGX YRK --count 10         # show 10 results
 
 The portal API normally returns a one-hour window from now or `--at`.
 An arrival window can include trains just before that time; it is not an arrive-by deadline.
-A date without a time starts at midnight and searches the day.
+Dates and times use British local time, even on a computer abroad. On clock
+change days, omit `--at` or choose a time outside the skipped or repeated
+01:00–01:59 hour. A date alone starts at midnight and requests up to 23h59;
+on the long autumn day use `--at 23:00` for late trains.
+In Python, pass a timezone-aware `datetime` to `Location` for an exact instant.
+RTT NG accepts the offset; legacy v1 cannot tell the repeated hours apart.
 
 ### Reading a train's status
 

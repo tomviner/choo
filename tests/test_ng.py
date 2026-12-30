@@ -369,3 +369,52 @@ def test_tomorrow_warnings_stay_with_their_window(api):
     assert result.exit_code == 0
     assert "tomorrow" in result.stderr and "RTT data limited" in result.stderr
     assert "RTT data limited" not in result.stdout
+
+
+@freeze_time("2026-07-01 23:30:00")
+def test_london_midnight(api):
+    api.get(BASE + "gb-nr/location", [{"status_code": 204}, {"json": BOARD}])
+    result = CliRunner().invoke(app, ["board", "MOG", "--arrivals"])
+    assert result.exit_code == 0
+    assert "Thursday at 00:30" in result.stderr
+    assert api.last_request.qs["timefrom"] == ["2026-07-03t00:00:00"]
+    run_cli("board", "MOG", "--arrivals", "--at", "08:00")
+    assert api.last_request.qs["timefrom"] == ["2026-07-02t08:00:00"]
+
+
+@pytest.mark.parametrize("day", ["2026-03-29", "2026-10-25"])
+def test_clock_change_hour_needs_clarification(api, day):
+    result = CliRunner().invoke(app, ["board", "PAD", "--on", day, "--at", "01:30"])
+    assert result.exit_code == 2 and "clock" in result.stderr.lower()
+    with pytest.raises(ValueError, match="clock"):
+        Location("PAD", when=datetime.fromisoformat(day + "T01:30"))
+    assert not api.called
+
+
+@pytest.mark.parametrize(
+    "instant,expected",
+    [
+        ("2026-07-01T23:30:00+00:00", "2026-07-02T00:30:00+01:00"),
+        ("2026-10-25T00:30:00+00:00", "2026-10-25T01:30:00+01:00"),
+        ("2026-10-25T01:30:00+00:00", "2026-10-25T01:30:00+00:00"),
+    ],
+)
+def test_aware_sdk_time_keeps_instant(api, instant, expected):
+    Location("MOG", when=datetime.fromisoformat(instant)).get()
+    assert api.last_request.qs["timefrom"] == [expected.lower()]
+
+
+def test_legacy_cannot_encode_repeated_hour(monkeypatch, requests_mock):
+    monkeypatch.setenv("CHOO_AUTH", "test:test")
+    when = datetime.fromisoformat("2026-10-25T01:30:00+00:00")
+    with pytest.raises(ResponseError, match="clock"):
+        Location("PAD", when=when).get()
+    assert not requests_mock.called
+
+
+@pytest.mark.parametrize(
+    "day,minutes", [("2026-03-29", "1379"), ("2026-10-25", "1439")]
+)
+def test_clock_change_date_window(api, day, minutes):
+    Location("PAD", when=date.fromisoformat(day)).get()
+    assert api.last_request.qs["timewindow"] == [minutes]
