@@ -196,8 +196,16 @@ reasons without another account. It is **not** a station alert service.
 [Darwin's public board](https://realtime.nationalrail.co.uk/LDBWS/static/ldbws.json)
 also defines station-wide messages (`nrccMessages`) and ad hoc alerts.
 For example, a station closure might affect passengers even if a train
-is running. Check [National Rail](https://www.nationalrail.co.uk/status-and-disruptions/)
-for wider disruption.
+is running. In terminals that support links, open either station name in
+a journey or board heading to check National Rail for local notices and
+access information. Otherwise replace the code in
+[www.nationalrail.co.uk/stations/PAD/](https://www.nationalrail.co.uk/stations/PAD/).
+Check [wider disruption](https://www.nationalrail.co.uk/disruptions/) too.
+Choo neither downloads nor caches these notices. Check the dates on the
+page for your journey; a quiet board is not an all-clear.
+
+In Python, `traintimes.sdk.station_url(board.location.crs)` builds the same
+link without a network request, returning `None` without a three-letter code.
 
 Adding Darwin would require separate credentials, a Rail Data Marketplace
 subscription and [National Rail's terms and attribution](https://www.nationalrail.co.uk/developers/darwin-data-feeds/).

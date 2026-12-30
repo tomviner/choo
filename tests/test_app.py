@@ -694,3 +694,42 @@ def test_sdk_import_does_not_configure_application_logging():
         ],
         check=True,
     )
+
+
+def test_station_links_on_arrival_heading(mock_location, monkeypatch):
+    from io import StringIO
+
+    from rich.console import Console
+
+    out = StringIO()
+    con = Console(file=out, force_terminal=True, width=120)
+    monkeypatch.setattr("choo.app.stderr_console", lambda: con)
+    result = runner.invoke(app, ["board", "PAD", "RDG", "--arrivals", "--json"])
+    assert result.exit_code == 0
+    assert len(mock_location.request_history) == 1
+    assert "https://www.nationalrail.co.uk/stations/PAD/" in out.getvalue()
+    assert "https://www.nationalrail.co.uk/stations/RDG/" in out.getvalue()
+    assert "nationalrail" not in result.stdout
+    assert json.loads(result.stdout)["services"]
+
+
+def test_plain_station_heading(mock_location):
+    result = runner.invoke(app, ["next", "PAD", "RDG"])
+    assert result.exit_code == 0
+    assert "London Paddington (PAD) → Reading (RDG)" in result.output
+    assert "nationalrail" not in result.output
+    assert "no disruption" not in result.output.lower()
+
+
+def test_station_link_help():
+    result = runner.invoke(app, ["help"])
+    assert "https://www.nationalrail.co.uk/stations/PAD/" in result.output
+    assert "https://www.nationalrail.co.uk/disruptions/" in result.output
+
+
+def test_non_crs_label_has_no_link():
+    from choo.app import _station_label
+
+    label = _station_label("UNKNOWN")
+    assert label.plain == "UNKNOWN"
+    assert not label.spans

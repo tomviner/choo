@@ -1,3 +1,5 @@
+import re
+
 import requests
 from dotenv import load_dotenv
 from purl import Template
@@ -15,6 +17,13 @@ from .ng import ResponseError as ResponseError
 
 
 load_dotenv()
+
+
+def station_url(crs: str | None) -> str | None:
+    """National Rail station page for a CRS code, not a live alert feed."""
+    if crs and re.fullmatch("[A-Za-z]{3}", crs):
+        return f"https://www.nationalrail.co.uk/stations/{crs.upper()}/"
+    return None
 
 
 class RTTBase:

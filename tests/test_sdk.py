@@ -309,3 +309,12 @@ class TestErrorHandling:
         with pytest.raises(ResponseError) as exc:
             subject.get()
         assert exc.value.message == '999: Something weird'
+
+
+def test_station_url_is_offline(requests_mock):
+    from traintimes.sdk import station_url
+
+    assert station_url("pad") == "https://www.nationalrail.co.uk/stations/PAD/"
+    for invalid in (None, "", "PAD/../", "PÄD", "PAD\n"):
+        assert station_url(invalid) is None
+    assert not requests_mock.called

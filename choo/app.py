@@ -10,6 +10,7 @@ from typing import Optional
 import typer
 from pydantic import ValidationError
 from rich.console import Console
+from rich.text import Text
 
 from choo import __version__
 from choo.config import (
@@ -26,7 +27,7 @@ from choo.output import format_board, format_next, format_service, stderr_consol
 from choo.resolve import AmbiguousStation, StationNotFound, resolve_station
 from choo.stations import load_stations
 from traintimes.ng import exchange
-from traintimes.sdk import Location, ResponseError, Service
+from traintimes.sdk import Location, ResponseError, Service, station_url
 
 
 class _DefaultGroup(typer.core.TyperGroup):
@@ -85,6 +86,9 @@ Regular commute
 
 Delays and cancellations appear automatically when reported.
 Scheduled means timetable only. Station-wide alerts aren't included.
+Open a station name in a supporting terminal to check National Rail.
+Or replace PAD with your station code: https://www.nationalrail.co.uk/stations/PAD/
+Wider disruption: https://www.nationalrail.co.uk/disruptions/
 
 First time? Run choo auth. For all options, run choo --help."""
     )
@@ -184,12 +188,15 @@ def _build_when(at: str | None, on: str | None) -> _dt.date | _dt.datetime | Non
     return None
 
 
-def _station_label(crs: str) -> str:
+def _station_label(crs: str) -> Text:
     """Format as 'Station Name (CRS)'."""
     stations = load_stations()
     crs_upper = crs.upper()
     name = stations.get(crs_upper)
-    return f"{name} ({crs_upper})" if name else crs
+    label = Text(f"{name} ({crs_upper})" if name else crs)
+    if url := station_url(crs):
+        label.stylize(f"link {url}")
+    return label
 
 
 def _print_interpretation(
@@ -199,9 +206,10 @@ def _print_interpretation(
     arrivals: bool = False,
 ) -> None:
     con = stderr_console()
-    parts = [f"  {_station_label(from_name)}"]
+    parts = Text("Arrivals:  " if arrivals else "  ")
+    parts.append_text(_station_label(from_name))
     if to_name:
-        parts.append(f" \u2192 {_station_label(to_name)}")
+        parts.append(" → ").append_text(_station_label(to_name))
     if isinstance(when, _dt.datetime):
         parts.append(f", {when:%A} at {when:%H:%M}")
     elif isinstance(when, _dt.date):
@@ -209,9 +217,7 @@ def _print_interpretation(
     else:
         now = _dt.datetime.now()
         parts.append(f", {now:%A} at {now:%H:%M}")
-    if arrivals:
-        parts.insert(0, "Arrivals:")
-    con.print("".join(parts))
+    con.print(parts)
 
 
 def _run_next(
