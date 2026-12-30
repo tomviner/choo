@@ -2,6 +2,8 @@
 
 UK train times from your terminal.
 
+[Issues and upcoming work](https://github.com/tomviner/choo/issues) · [Releases](https://github.com/tomviner/choo/releases)
+
 **`choo`** to go to work. **`choo choo`** to come home.
 
 ## Get your first departure board

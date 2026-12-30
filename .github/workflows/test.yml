@@ -21,3 +21,18 @@ jobs:
         run: uv run ruff format --check .
       - name: Test
         run: uv run --group test pytest
+
+  source-distribution:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv build
+      - run: python3 scripts/check_sdist.py dist/*.tar.gz
+      - name: Smoke test the source distribution outside the checkout
+        run: |
+          uv venv "$RUNNER_TEMP/choo-test"
+          uv pip install --python "$RUNNER_TEMP/choo-test/bin/python" dist/*.tar.gz
+          cd "$RUNNER_TEMP"
+          choo-test/bin/python -c "import choo, traintimes.sdk"
+          choo-test/bin/choo stations list
