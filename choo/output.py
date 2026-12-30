@@ -130,6 +130,7 @@ def _boarding_platform(service, arrivals, timed, health, separator=" · "):
         and count
         and not arrivals
         and not event.realtime_departure_actual
+        and event.service_location != ServiceLocationState.DEPARTING
         and not event.public_associations
         and service.service_type == "train"
     ):
@@ -202,6 +203,8 @@ def format_next(
         if plat:
             line.append(f"Plat {plat} ")
         line.append_text(status)
+        if timed and (progress := _train_progress(svc, evt, arrivals)):
+            line.append(f" · {progress}", style="bold")
         if countdown:
             line.append(f" ({countdown})")
         if names := _endpoints(svc, arrivals):
@@ -240,6 +243,8 @@ def format_board(console: Console, response: LocationResponse, arrivals=False) -
         plat = _boarding_platform(svc, arrivals, timed, response.system_status, "\n")
         if mode := _mode(svc):
             status = Text(mode + "\n", style="bold") + status
+        if timed and (progress := _train_progress(svc, evt, arrivals)):
+            status.append("\n" + progress, style="bold")
         if _request_stop(evt, svc.is_passenger):
             status.append("\nRequest stop", style="bold")
         if reasons := _reasons(evt.reasons):
@@ -301,7 +306,10 @@ def _service_time(line, loc, arrivals, response):
         line.append(f"Plat {plat} ")
     line.append_text(status)
     if timed:
-        line.append(_progress(loc, arrivals))
+        if _recorded(loc, arrivals):
+            line.append(" ✓")
+        elif progress := _train_progress(response, loc, arrivals):
+            line.append(f" ◀ {progress}", style="bold")
 
 
 def format_service(console: Console, response: ServiceResponse) -> None:
@@ -350,13 +358,21 @@ def format_service(console: Console, response: ServiceResponse) -> None:
         console.print(line)
 
 
-def _progress(loc, arrivals):
-    if loc.service_location == ServiceLocationState.AT_PLATFORM:
-        return " ◀ AT PLATFORM"
-    if loc.service_location == ServiceLocationState.APPROACHING_PLATFORM:
-        return " ◀ APPROACHING"
-    actual = loc.realtime_arrival_actual if arrivals else loc.realtime_departure_actual
-    return " ✓" if actual else ""
+def _recorded(loc, arrivals):
+    return loc.realtime_arrival_actual if arrivals else loc.realtime_departure_actual
+
+
+def _train_progress(service, loc, arrivals):
+    if _recorded(loc, arrivals) or service.service_type != "train":
+        return ""
+    return {
+        ServiceLocationState.APPROACHING_STATION: "APPROACHING",
+        ServiceLocationState.APPROACHING_PLATFORM: "APPROACHING PLATFORM",
+        ServiceLocationState.AT_PLATFORM: "AT PLATFORM",
+        ServiceLocationState.DEPARTURE_PREPARING: "PREPARING TO DEPART",
+        ServiceLocationState.DEPARTURE_READY: "READY TO DEPART",
+        ServiceLocationState.DEPARTING: "DEPARTING",
+    }.get(loc.service_location, "")
 
 
 def html_document(console: Console) -> str:

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Identify pass-through stations even when RTT omits the stop type.
+- Show live train progress at the platform and identify pass-through stations.
 
 ## 0.3.0 — 2026-12-30
 

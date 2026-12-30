@@ -92,10 +92,14 @@ In Python, pass a timezone-aware `datetime` to `Location` for an exact instant.
 - **Replacement bus** and **Scheduled bus** are distinct from trains. If
   RTT only says **Bus**, Choo does not guess which. **Not for passengers**
   means you cannot board; no platform or countdown is shown for that service.
+- **AT PLATFORM** means RTT reports the train stopped there, not that
+  the doors are open. Check station screens before boarding. Progress from
+  **APPROACHING** to **DEPARTING** appears only when reported alongside
+  a usable forecast. Saved HTML is a snapshot, not a live display.
 - **10 coaches** beside a confirmed platform is the reported passenger
   vehicle count at that stop, not a guarantee or a guide to coach positions.
-  Choo shows it for forecast train departures without an advertised split or
-  join at the stop. It doesn't assume the same length for the whole journey.
+  Choo shows it for forecast train departures unless the train is leaving
+  or has an advertised split or join at the stop. The length can change during the journey.
 - **Request stop** means the service may not stop automatically. Check the
   operator’s instructions before travelling. In `choo service`, **Set down only**
   means you can't board; **Pick up only** means you can't get off.

@@ -12,7 +12,9 @@ The CLI and Python SDK share the same [client](traintimes/ng.py).
   Missing reports are not on-time predictions. Arrival and departure
   cancellations can differ at the same stop.
 - **Boarding** uses reported platforms, coach counts and call restrictions
-  when supplied. Splits and joins are advertised, not live coach assignments.
+  when supplied. Stop progress (`service_location`, JSON `serviceLocation`)
+  maps RTT's location status from approaching the station to departing.
+  Splits and joins are advertised, not live coach assignments.
 
 See [the API specification](https://realtimetrains.github.io/api-specification/)
 and [Choo's Python models](traintimes/models.py).

@@ -62,6 +62,7 @@ class ServiceLocationState(str, Enum):
     AT_PLATFORM = "AT_PLAT"
     DEPARTURE_PREPARING = "DEP_PREP"
     DEPARTURE_READY = "DEP_READY"
+    DEPARTING = "DEPARTING"
 
 
 class StationSummary(BaseModel):

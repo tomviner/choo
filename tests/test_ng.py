@@ -1039,3 +1039,64 @@ def test_passing_train_is_not_a_passenger_stop(api, display):
     detail = json.loads(run_cli("service", "A11111", "--json"))["locations"][0]
     assert detail["displayAs"] == "PASS"
     assert not detail["platformConfirmed"] and detail["serviceLocation"] is None
+
+
+@pytest.mark.parametrize(
+    "status,code,label",
+    [
+        ("APPROACHING", "APPR_STAT", "APPROACHING"),
+        ("ARRIVING", "APPR_PLAT", "APPROACHING PLATFORM"),
+        ("AT_PLATFORM", "AT_PLAT", "AT PLATFORM"),
+        ("DEPART_PREPARING", "DEP_PREP", "PREPARING TO DEPART"),
+        ("DEPART_READY", "DEP_READY", "READY TO DEPART"),
+        ("DEPARTING", "DEPARTING", "DEPARTING"),
+    ],
+)
+@freeze_time("2026-12-30 07:50")
+def test_live_progress(api, status, code, label):
+    dep = dict(DEP, realtimeForecast=DEP["scheduleAdvertised"])
+    stop = dict(
+        ITEM,
+        location=START,
+        temporalData=dict(displayAs="CALL", departure=dep, status=status),
+        locationMetadata=dict(platform={"actual": "1"}, numberOfVehicles=8),
+    )
+    api.get(BASE + "gb-nr/location", json=dict(BOARD, services=[stop]))
+    api.get(BASE + "gb-nr/service", json={"service": dict(stop, locations=[stop])})
+    event = Location("HHY").get().services[0].location_detail
+    assert event.service_location == code
+    for args in [("next", "HHY", "MOG"), ("board", "HHY"), ("service", "A11111")]:
+        text = run_cli(*args)
+        assert label in text and "Expected" in text and "On time" in text
+        if status == "DEPARTING":
+            assert "coaches" not in text
+        assert label in run_cli(*args, "--html")
+
+
+@pytest.mark.parametrize("case", ["actual", "cancelled", "staff", "bus", "unknown"])
+@freeze_time("2026-12-30 07:50")
+def test_no_misleading_train_progress(api, case):
+    dep = dict(
+        DEP, realtimeForecast=DEP["scheduleAdvertised"], isCancelled=case == "cancelled"
+    )
+    if case == "actual":
+        dep["realtimeActual"] = DEP["scheduleAdvertised"]
+    stop = dict(
+        ITEM,
+        location=START,
+        temporalData=dict(
+            displayAs="CALL",
+            departure=dep,
+            status="UNKNOWN" if case == "unknown" else "AT_PLATFORM",
+        ),
+        scheduleMetadata=dict(
+            META,
+            inPassengerService=case != "staff",
+            modeType="SCHEDULED_BUS" if case == "bus" else "TRAIN",
+        ),
+    )
+    api.get(BASE + "gb-nr/location", json=dict(BOARD, services=[stop]))
+    api.get(BASE + "gb-nr/service", json={"service": dict(stop, locations=[stop])})
+    for args in [("next", "HHY", "MOG"), ("board", "HHY"), ("service", "A11111")]:
+        text = run_cli(*args)
+        assert "AT PLATFORM" not in text and "UNKNOWN" not in text

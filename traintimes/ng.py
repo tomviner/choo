@@ -232,6 +232,7 @@ def _event(item, station, direction, health):
             "AT_PLATFORM": "AT_PLAT",
             "DEPART_PREPARING": "DEP_PREP",
             "DEPART_READY": "DEP_READY",
+            "DEPARTING": "DEPARTING",
         }.get(data.get("status")),
         **arrival,
         **departure,
