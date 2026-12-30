@@ -655,3 +655,80 @@ def test_no_split_advice_for_altered_or_passing_calls(api, display):
     )
     api.get(BASE + "gb-nr/service", json={"service": dict(ITEM, locations=[stop])})
     assert "Splits" not in run_cli("service", "A11111")
+
+
+@pytest.mark.parametrize("flag", [True, False, None])
+def test_request_stop(api, flag):
+    item = dict(ITEM, location=STOP, locationMetadata={"isRequestStop": flag})
+    api.get(BASE + "gb-nr/location", json=dict(BOARD, services=[item]))
+    api.get(BASE + "gb-nr/service", json={"service": dict(ITEM, locations=[item])})
+    for args in [
+        ("next", "HHY", "MOG", "--arrivals"),
+        ("board", "MOG", "--arrivals"),
+        ("service", "A11111"),
+    ]:
+        assert ("Request stop" in run_cli(*args)) == bool(flag)
+    event = Location("MOG", arrivals=True).get().services[0].location_detail
+    assert event.is_request_stop is flag
+    assert (
+        json.loads(run_cli("service", "A11111", "--json"))["locations"][0][
+            "isRequestStop"
+        ]
+        is flag
+    )
+
+
+@pytest.mark.parametrize(
+    "restriction,arrivals,departures,label,clock",
+    [
+        ("ADVERTISED_SET_DOWN", True, False, "Set down only", "08:07"),
+        ("ADVERTISED_PICK_UP", False, True, "Pick up only", "08:10"),
+        ("OPERATIONAL_ONLY", False, False, "Not a passenger stop", None),
+    ],
+)
+def test_restricted_calls(api, restriction, arrivals, departures, label, clock):
+    temporal = dict(
+        ITEM["temporalData"],
+        departure={"scheduleAdvertised": "2026-12-30T08:10:00"},
+        scheduledCallType="ADVERTISED_OPEN",
+        realtimeCallType=restriction,
+    )
+    item = dict(ITEM, location=STOP, temporalData=temporal)
+    api.get(BASE + "gb-nr/location", json=dict(BOARD, services=[item]))
+    api.get(BASE + "gb-nr/service", json={"service": dict(ITEM, locations=[item])})
+    assert bool(Location("MOG", arrivals=True).get().services) == arrivals
+    assert bool(Location("MOG").get().services) == departures
+    text = run_cli("service", "A11111")
+    assert label in text
+    if clock:
+        assert clock in text
+    else:
+        assert "Plat " not in text
+    assert Service("A11111", date.today()).get().locations[0].call_type == restriction
+
+
+def test_cancelled_request_stop_keeps_cancellation(api):
+    item = dict(
+        ITEM,
+        location=STOP,
+        locationMetadata={"isRequestStop": True},
+        temporalData=dict(
+            ITEM["temporalData"],
+            displayAs="CANCELLED",
+            scheduledCallType="ADVERTISED_OPEN",
+            realtimeCallType="OPERATIONAL_ONLY",
+        ),
+    )
+    api.get(BASE + "gb-nr/location", json=dict(BOARD, services=[item]))
+    api.get(BASE + "gb-nr/service", json={"service": dict(ITEM, locations=[item])})
+    for args in [("board", "MOG", "--arrivals"), ("service", "A11111")]:
+        text = run_cli(*args)
+        assert "Cancelled" in text and "Request stop" not in text
+
+
+def test_call_without_public_times(api):
+    stop = dict(ITEM, location=STOP, temporalData={"displayAs": "CALL"})
+    api.get(BASE + "gb-nr/service", json={"service": dict(ITEM, locations=[stop])})
+    text = run_cli("service", "A11111")
+    assert "Moorgate" in text and "No advertised time" in text
+    assert "Plat " not in text

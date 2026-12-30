@@ -88,6 +88,16 @@ def _mode(service: LocationService | ServiceResponse) -> str:
     return label
 
 
+def _request_stop(event, passenger):
+    return (
+        passenger
+        and event.is_request_stop
+        and event.display_as == "CALL"
+        and not event.arrival_cancelled
+        and not event.departure_cancelled
+    )
+
+
 def _platform(event: LocationEvent, timed: bool, health) -> str:
     if not timed or not event.platform or (health and health.degraded):
         return ""
@@ -163,6 +173,8 @@ def format_next(
             line.append(f" ({countdown})")
         if names := _endpoints(svc, arrivals):
             line.append(" · from " if arrivals else " · to ").append(names)
+        if _request_stop(evt, svc.is_passenger):
+            line.append(" — Request stop", style="bold")
         if evt.reasons:
             line.append(" — " + _reasons(evt.reasons))
         console.print(line)
@@ -190,6 +202,8 @@ def format_board(console: Console, response: LocationResponse, arrivals=False) -
         plat = _platform(evt, timed, response.system_status)
         if mode := _mode(svc):
             status = Text(mode + "\n", style="bold") + status
+        if _request_stop(evt, svc.is_passenger):
+            status.append("\nRequest stop", style="bold")
         if evt.reasons:
             status.append("\n" + _reasons(evt.reasons))
 
@@ -205,15 +219,35 @@ def format_board(console: Console, response: LocationResponse, arrivals=False) -
     console.print(table)
 
 
-def _portion_notice(loc: LocationEvent) -> str:
+def _stop_notice(loc: LocationEvent) -> str:
     if loc.display_as != "CALL" or loc.arrival_cancelled or loc.departure_cancelled:
         return ""
     labels = []
+    if loc.call_type == "ADVERTISED_SET_DOWN":
+        labels.append("Set down only")
+    if loc.call_type == "ADVERTISED_PICK_UP":
+        labels.append("Pick up only")
+    if loc.is_request_stop:
+        labels.append("Request stop")
     if any(kind.startswith("DIVIDE_") for kind in loc.public_associations):
         labels.append("Splits here — check your coach")
     if any(kind.startswith("JOIN_") for kind in loc.public_associations):
         labels.append("Joins here")
     return "; ".join(labels)
+
+
+def _service_time(line, loc, arrivals, response):
+    clock, status, timed = _call(loc, arrivals)
+    booked = _clock(loc.gbtt_booked_arrival if arrivals else loc.gbtt_booked_departure)
+    if booked and booked != clock:
+        line.append(f"{booked} → ")
+    line.append(f"{clock} ")
+    timed = timed and response.is_passenger
+    if plat := _platform(loc, timed, response.system_status):
+        line.append(f"Plat {plat} ")
+    line.append_text(status)
+    if timed:
+        line.append(_progress(loc, arrivals))
 
 
 def format_service(console: Console, response: ServiceResponse) -> None:
@@ -233,29 +267,29 @@ def format_service(console: Console, response: ServiceResponse) -> None:
             arrival and departure and loc.arrival_cancelled != loc.departure_cancelled
         )
         line = Text(f"{name} ")
+        if loc.display_as == "PASS" or (
+            loc.call_type == "OPERATIONAL_ONLY"
+            and loc.display_as == "CALL"
+            and not (loc.arrival_cancelled or loc.departure_cancelled)
+        ):
+            line.append("Not a passenger stop", style="dim")
+            console.print(line)
+            continue
         if not (arrival or departure) and loc.display_as not in (
             "CANCELLED_CALL",
             "CANCELLED_PASS",
         ):
+            line.append("No advertised time", style="dim")
             console.print(line)
             continue
-        for arrivals in [True, False] if split else [not departure]:
+        use_arrival = not departure or (
+            bool(arrival) and loc.call_type == "ADVERTISED_SET_DOWN"
+        )
+        for arrivals in [True, False] if split else [use_arrival]:
             if split:
                 line.append("Arr " if arrivals else "  Dep ")
-            clock, status, timed = _call(loc, arrivals)
-            booked = _clock(
-                loc.gbtt_booked_arrival if arrivals else loc.gbtt_booked_departure
-            )
-            if booked and booked != clock:
-                line.append(f"{booked} → ")
-            line.append(f"{clock} ")
-            timed = timed and response.is_passenger
-            if plat := _platform(loc, timed, response.system_status):
-                line.append(f"Plat {plat} ")
-            line.append_text(status)
-            if timed:
-                line.append(_progress(loc, arrivals))
-        if response.is_passenger and (notice := _portion_notice(loc)):
+            _service_time(line, loc, arrivals, response)
+        if response.is_passenger and (notice := _stop_notice(loc)):
             line.append(" — " + notice, style="bold")
         console.print(line)
 

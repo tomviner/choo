@@ -171,9 +171,17 @@ def _public_associations(item):
     return list(dict.fromkeys(kinds))
 
 
+def _call_type(data, direction):
+    # Keep a cancelled public call visible even if it became operational.
+    if not _cancelled(data, direction) and data.get("realtimeCallType"):
+        return data["realtimeCallType"]
+    return data.get("scheduledCallType")
+
+
 def _event(item, station, direction, health):
     data = item["temporalData"]
-    platform = (item.get("locationMetadata") or {}).get("platform") or {}
+    metadata = item.get("locationMetadata") or {}
+    platform = metadata.get("platform") or {}
     actual = platform.get("actual")
     planned = platform.get("planned")
     display = data.get("displayAs")
@@ -190,6 +198,8 @@ def _event(item, station, direction, health):
             arrival["realtimeArrival"] or departure["realtimeDeparture"]
         ),
         reasons=item.get("reasons") or [],
+        isRequestStop=metadata.get("isRequestStop"),
+        callType=_call_type(data, direction),
         publicAssociations=_public_associations(item),
         cancelReasonCode=(data.get(direction) or {}).get("cancellationReasonCode"),
         tiploc=(station["tiploc"] or [""])[0],
@@ -247,7 +257,7 @@ def _board(data, arrivals):
             "PASS",
         ):
             continue
-        call = temporal.get("scheduledCallType")
+        call = _call_type(temporal, direction)
         if call in (
             "OPERATIONAL_ONLY",
             "ADVERTISED_PICK_UP" if arrivals else "ADVERTISED_SET_DOWN",
@@ -281,6 +291,12 @@ def location(req, token):
         raise ResponseError("Unexpected RTT station response.") from None
 
 
+def _service_direction(data):
+    if data.get("arrival") and _call_type(data, "arrival") == "ADVERTISED_SET_DOWN":
+        return "arrival"
+    return "departure" if data.get("departure") else "arrival"
+
+
 def service(req, token):
     data = _get(
         "gb-nr/service",
@@ -295,7 +311,7 @@ def service(req, token):
             _event(
                 stop,
                 _station(stop["location"]),
-                "departure" if stop["temporalData"].get("departure") else "arrival",
+                _service_direction(stop["temporalData"]),
                 health,
             )
             for stop in item["locations"]

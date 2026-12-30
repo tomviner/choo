@@ -125,6 +125,8 @@ class LocationEvent(BaseModel):
 
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
 
+    call_type: str | None = Field(default=None, alias="callType")
+    is_request_stop: bool | None = Field(default=None, alias="isRequestStop")
     public_associations: list[str] = Field(
         default_factory=list, alias="publicAssociations"
     )
