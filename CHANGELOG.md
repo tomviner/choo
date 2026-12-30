@@ -4,6 +4,8 @@ Passenger and Python API changes, newest first. [Open issues](https://github.com
 
 ## Unreleased
 
+- Boards show which start date to use with `choo service` for overnight trains and journeys on other days.
+
 ## 0.2.6 — 2026-12-30
 
 - Start with offline examples, then follow the setup steps for a live board or a direct journey. The CLI explains where to get a token when none is configured.

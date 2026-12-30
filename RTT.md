@@ -35,10 +35,11 @@ same public classes. Its `.uri` property describes v1, not the NG request.
 - **Not a field-for-field port.** Don't rely on v1 fields such as
   `countdown_minutes`, `planned_cancel` or `performance_monitored` being
   populated by NG. Use the stop's live times and cancellation flags.
-- **Worth checking next:** the station board already supplies the service's
-  origin date to Python. For trains crossing midnight, showing that date with
-  the UID when needed could prevent a lookup for the wrong day. NG also
-  defines a passenger vehicle count at a stop. Check coverage and reliability
+- **Which run?** The board uses the service's origin date (NG `departureDate`,
+  Python `run_date`, JSON `runDate`) for its `choo service --on` hint. A stop
+  after midnight may belong to a train that started the previous day.
+- **Worth checking next:** NG defines a passenger vehicle count at a stop.
+  Check coverage and reliability
   before promising train length; a count doesn't identify the right coach.
 - **Not requested:** generic cross-network queries, reference stop lists
   (station matching works offline), detailed mode, allocations and Know Your

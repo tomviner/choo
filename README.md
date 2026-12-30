@@ -153,7 +153,11 @@ choo board --on tomorrow             # defaults to home station
 
 To see every stop, copy the train’s UID from the last column of `choo board`.
 For example, if the board shows `C41053`, run `choo service C41053`.
-Use `--on` for the date the service starts, which can differ from your boarding date.
+If the train started yesterday, use its **start date**, not your boarding date.
+For example, for the 00:26 at Reading on 30 December that started on the 29th,
+use `choo service W76945 --on 2026-12-29`. When dates vary, the board shows
+the date under each UID. Otherwise, one example covers the whole board
+unless all trains start today (the default). In JSON, pair `serviceUid` with `runDate`.
 Where RTT advertises a split or join, look for **Splits here** or **Joins
 here** at the stop. Check the destination on your coach before boarding:
 Choo doesn't know which coaches go where. These are advertised arrangements,

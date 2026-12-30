@@ -767,3 +767,48 @@ def test_incomplete_board_is_not_an_empty_window(api, extra):
     with pytest.raises(ResponseError, match="station response"):
         Location("HHY").get()
     assert api.call_count == 2
+
+
+@freeze_time("2026-12-30 00:05")
+def test_mixed_origin_dates(api):
+    night = dict(
+        ITEM,
+        scheduleMetadata=dict(META, identity="W76945", departureDate="2026-12-29"),
+        temporalData=dict(
+            displayAs="CALL", departure={"scheduleAdvertised": "2026-12-30T00:26:00"}
+        ),
+    )
+    day = dict(ITEM, temporalData=dict(displayAs="CALL", departure=DEP))
+    api.get(BASE + "gb-nr/location", json=dict(BOARD, services=[night, day]))
+    api.get(BASE + "gb-nr/service", json={"service": dict(night, locations=[])})
+    args = ["board", "RDG", "--at", "00:05"]
+    output = run_cli(*args)
+    assert "W76945" in output and "--on" in output
+    assert output.index("2026-12-29") < output.index("A11111")
+    assert output.index("A11111") < output.index("2026-12-30")
+    assert "choo service W76945 --on 2026-12-29" in output
+    first = json.loads(run_cli(*args, "--json"))["services"][0]
+    assert first["runDate"] == "2026-12-29"
+    run_cli("service", first["serviceUid"], "--on", first["runDate"])
+    assert api.last_request.qs == {
+        "identity": ["w76945"],
+        "departuredate": ["2026-12-29"],
+    }
+    train = Location("RDG").get().services[0]
+    assert Service(train.service_uid, train.run_date).get().run_date == date(
+        2026, 12, 29
+    )
+    assert api.last_request.qs["departuredate"] == ["2026-12-29"]
+
+
+@freeze_time("2026-12-30")
+def test_today_needs_no_origin_hint(api):
+    assert "--on" not in run_cli("board", "MOG", "--arrivals")
+    assert "choo service" in run_cli("help")
+    assert api.call_count == 2
+
+
+@freeze_time("2026-12-29")
+def test_one_origin_date_per_board(api):
+    board = run_cli("board", "MOG", "--arrivals", "--on", "tomorrow")
+    assert "choo service A11111 --on 2026-12-30" in board

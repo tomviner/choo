@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
 from traintimes.models import (
+    GB_TIME,
     LocationEvent,
     LocationResponse,
     LocationService,
@@ -192,7 +195,11 @@ def format_board(console: Console, response: LocationResponse, arrivals=False) -
     table.add_column("PLATFORM")
     table.add_column("STATUS", min_width=10)
     table.add_column("OPERATOR")
-    table.add_column("UID", style="dim cyan")
+    today = datetime.now(GB_TIME).date()
+    mixed = len({svc.run_date for svc in response.services}) > 1
+    table.add_column(
+        "UID / --on" if mixed else "UID", style="cyan", min_width=10 if mixed else 6
+    )
 
     for svc in response.services:
         evt = svc.location_detail
@@ -213,10 +220,22 @@ def format_board(console: Console, response: LocationResponse, arrivals=False) -
             Text(plat),
             status,
             Text(svc.atoc_name),
-            svc.service_uid,
+            Text(f"{svc.service_uid}\n{svc.run_date}" if mixed else svc.service_uid),
         )
 
     console.print(table)
+    # A UID alone selects today's run, even on a board for a different day.
+    example = next((s for s in response.services if s.run_date != today), None)
+    if example:
+        label = (
+            "Use the date under each UID" if mixed else "All trains start on this date"
+        )
+        console.print(
+            Text(
+                f"{label}, e.g. choo service {example.service_uid} "
+                f"--on {example.run_date}"
+            )
+        )
 
 
 def _stop_notice(loc: LocationEvent) -> str:

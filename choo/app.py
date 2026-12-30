@@ -100,6 +100,11 @@ Planning ahead (UK local time)
   choo HHY MOG --on tomorrow --at 08:00 --arrivals
     Arrive at Moorgate around 08:00, not necessarily by 08:00.
 
+Where does it stop?
+  choo service G54821           Use a UID from the board
+  choo service G54821 --on 2026-12-29
+    Use the train's start date, even if you board after midnight.
+
 Regular commute
   choo config alias.home HHY
   choo config alias.work MOG
@@ -480,7 +485,9 @@ def board_cmd(
 @app.command()
 def service(
     uid: str = typer.Argument(..., metavar="UID", help="Service UID (e.g., G54821)"),
-    on: Optional[str] = typer.Option(None, "--on", "-d", help="Date (default: today)"),
+    on: Optional[str] = typer.Option(
+        None, "--on", "-d", help="Train start date, not boarding date (default: today)"
+    ),
     use_json: bool = typer.Option(False, "--json", help="JSON output"),
 ):
     """Full calling pattern for a service."""
