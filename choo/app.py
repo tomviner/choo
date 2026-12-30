@@ -29,6 +29,7 @@ from choo.config import (
     get_default_count,
     save_token,
 )
+from choo.demo import WARNING, sample_journey
 from choo.output import (
     format_board,
     format_next,
@@ -84,7 +85,7 @@ app = typer.Typer(
     pretty_exceptions_show_locals=False,
     help=(
         "UK train times. Try choo paddington reading for the next trains, "
-        "or choo help for journey examples."
+        "or choo demo for an offline preview with fake data."
     ),
     no_args_is_help=False,
     invoke_without_command=True,
@@ -92,11 +93,46 @@ app = typer.Typer(
 )
 
 
+@app.command()
+def demo(
+    json: bool = typer.Option(False, "--json", help="Output labelled sample JSON"),
+    html: bool = typer.Option(False, "--html", help="Output a labelled demo page"),
+):
+    """Try Choo offline with fake data. Not for travel."""
+    web = _web_console(json, html)
+    sample = sample_journey()
+    if json:
+        typer.echo(
+            _json.dumps(
+                {
+                    "demo": True,
+                    "live": False,
+                    "warning": WARNING,
+                    "sample": sample.model_dump(
+                        mode="json", by_alias=True, exclude_none=True
+                    ),
+                }
+            )
+        )
+        return
+
+    console = web or Console()
+    banner = Text(f"DEMO · {WARNING}", style="bold black on bright_yellow")
+    console.print(banner)
+    console.print(Text("Clockwork Quay → Moonbeam Bay", style="bold"))
+    format_next(console, sample, row_label="FAKE ")
+    console.print(banner)
+    console.print("Live trains: choo board PAD")
+    if web:
+        typer.echo(html_document(web, demo=True))
+
+
 @app.command("help")
 def journey_help():
     """Show common journeys and how to read disruption information."""
     typer.echo(
         """Which train can I catch?
+  choo demo                     Fake data only, no account needed
   choo paddington reading       Next direct trains
   choo board PAD                Departures from London Paddington
   choo board PAD --arrivals     Arrivals at London Paddington
@@ -391,7 +427,8 @@ def main(
         )
     else:
         stderr_console().print(
-            "Try choo paddington reading, or run choo help for examples.\n"
+            "Try choo demo for fake data or choo help for examples.\n"
+            "For live trains, try choo paddington reading.\n"
             "Optional: save 'home' and 'work' for a regular commute:\n"
             "  choo config alias.home HHY\n"
             "  choo config alias.work MOG"

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Try `choo demo` offline with clearly labelled fake trains.
+
 ## 0.3.2 — 2026-12-30
 
 - Set up Realtime Trains on your first journey without rerunning the command.

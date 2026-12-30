@@ -8,6 +8,7 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
+from choo.demo import WARNING
 from traintimes.models import (
     GB_TIME,
     LocationEvent,
@@ -174,6 +175,8 @@ def format_next(
     response: LocationResponse,
     to_station: str | None = None,
     arrivals: bool = False,
+    *,
+    row_label: str = "",
 ) -> None:
     """Compact 'next train' display."""
     format_notices(console, response)
@@ -196,6 +199,7 @@ def format_next(
         )
 
         line = Text()
+        line.append(row_label, style="bold yellow")
         line.append(f"{marker} ")
         line.append(f"{dep} ")
         if mode := _mode(svc):
@@ -386,10 +390,17 @@ def _train_progress(service, loc, arrivals):
     }.get(loc.service_location, "")
 
 
-def html_document(console: Console) -> str:
+def html_document(console: Console, *, demo: bool = False) -> str:
     """A self-contained, script-free rendering of the same Rich output."""
     from rich.terminal_theme import MONOKAI
 
+    title = f"Choo demo · {WARNING}" if demo else "Choo · Train times"
+    preview = (
+        "pre {{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.9;"
+        "max-width:82ch;margin:2rem auto}}"
+        if demo
+        else ""
+    )
     return console.export_html(
         theme=MONOKAI,
         inline_styles=True,
@@ -397,10 +408,13 @@ def html_document(console: Console) -> str:
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>Choo · Train times</title>
+<title>__TITLE__</title>
 <style>
 body {{background:#091f22;color:#f1f7ed;margin:1rem}}
 pre {{font:1rem/1.45 ui-monospace,monospace;overflow:auto;padding:.5rem}}
+__PREVIEW__
 a {{color:#8aebdc;text-underline-offset:.2em}}
-</style></head><body><pre><code>{code}</code></pre></body></html>""",
+</style></head><body><pre><code>{code}</code></pre></body></html>""".replace(
+            "__TITLE__", title
+        ).replace("__PREVIEW__", preview),
     )

@@ -7,6 +7,16 @@ Use the terminal or the [Python library](#traintimes-sdk). Both ship in `choo`.
 
 ## Try Choo
 
+[Preview the demo](https://tomviner.github.io/choo/demo.html) or run it without an account:
+
+```bash
+uvx choo demo
+```
+
+**FAKE DATA — NOT FOR TRAVEL.** The demo runs offline with fictional stations,
+trains and disruptions. Only `choo demo` shows sample data. Live lookups never
+fall back to it. Try `choo demo --html > demo.html` or `choo demo --json`.
+
 Install with `uv tool install choo` or `pip install choo` (Python 3.10+).
 Run `choo help` for journey examples without an account.
 

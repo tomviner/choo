@@ -21,6 +21,7 @@ RESERVED_ALIAS_NAMES = {
     "config",
     "auth",
     "stations",
+    "demo",
     "help",
 }
 DEFAULT_COUNT = 5
