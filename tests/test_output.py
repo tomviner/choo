@@ -435,3 +435,15 @@ def test_live_time_without_known_delay():
         }
     )
     assert _call(event, False, None)[1].plain == "Expected"
+
+
+def test_narrow_board_multiple_dates_and_service():
+    first = _make_location_service()
+    second = _make_location_service(runDate="2026-03-15", serviceUid="A98765")
+    con = Console(file=StringIO(), width=36)
+    format_board(con, _make_location_response([first, second]))
+    format_service(con, _make_service_response())
+    text = con.file.getvalue()
+    assert "Plat 7 (unconfirmed)" in text and "+2 min" in text
+    assert "W12345\n2026-03-14" in text and "A98765\n2026-03-15" in text
+    assert max(map(len, text.splitlines())) <= 36

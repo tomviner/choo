@@ -16,6 +16,7 @@ from choo.output import (
     _service_time,
     _stop_notice,
     _train_progress,
+    watch_action,
 )
 from traintimes.models import GB_TIME, JourneyProgress, ServiceResponse
 from traintimes.ng import TemporaryError
@@ -26,30 +27,8 @@ INTERVAL = 90
 MAX_CHECKS = 160
 
 
-def _snapshot(service: ServiceResponse, progress: JourneyProgress) -> Text:
-    line = Text(f"{service.service_uid} · {service.run_date} · {service.atoc_name}\n")
-    line.append(f"{_names(service.origin)} → {_names(service.destination)}\n")
-    line.append(
-        f"Checked {datetime.now(GB_TIME):%H:%M:%S} UK · RTT reports, not GPS\n",
-        style="dim",
-    )
-    if service.system_status and service.system_status.degraded:
-        line.append("RTT data limited: forecasts unavailable.\n", style="yellow")
-    if reasons := _reasons(service.reasons):
-        line.append(f"{reasons}\n", style="yellow")
-    last = progress.last_report
-    if last is None:
-        line.append("No recorded arrival or departure yet.\n")
-    else:
-        departed = bool(last.realtime_departure_actual)
-        action = "Departed" if departed else "Arrived at"
-        line.append(f"Last report: {action} {last.description or last.tiploc} · ")
-        _service_time(line, last, not departed, service)
-        line.append("\n")
-    for skipped in progress.cancelled:
-        line.append(
-            f"Stop cancelled: {skipped.description or skipped.tiploc}\n", style="red"
-        )
+def _headline(service: ServiceResponse, progress: JourneyProgress) -> Text:
+    line = Text()
     target = progress.destination
     if target.arrival_cancelled:
         line.append(
@@ -63,17 +42,49 @@ def _snapshot(service: ServiceResponse, progress: JourneyProgress) -> Text:
         )
         line.append(f"{status}: {target.description or target.tiploc}", style="bold")
     else:
+        _arrival(line, "Destination", target, service)
+    return line
+
+
+def _snapshot(service: ServiceResponse, progress: JourneyProgress) -> Text:
+    line = _headline(service, progress)
+    line.append("\n\n")
+    if service.system_status and service.system_status.degraded:
+        line.append("RTT data limited: forecasts unavailable.\n", style="yellow")
+    if reasons := _reasons(service.reasons):
+        line.append(f"Service reasons: {reasons}\n", style="yellow")
+    last = progress.last_report
+    if last is None:
+        line.append("No recorded arrival or departure yet.\n")
+    else:
+        departed = bool(last.realtime_departure_actual)
+        action = "Departed" if departed else "Arrived at"
+        line.append(f"Last report: {action} {last.description or last.tiploc} · ")
+        _service_time(line, last, not departed, service)
+        line.append("\n")
+    for skipped in progress.cancelled:
+        line.append(
+            f"Stop cancelled: {skipped.description or skipped.tiploc}\n", style="red"
+        )
+    if not progress.finished:
         for i, stop in enumerate(progress.upcoming[:3]):
             _arrival(line, "Next listed" if not i else "Then", stop, service)
             line.append("\n")
         if len(progress.upcoming) > 3:
             line.append(f"… {len(progress.upcoming) - 3} more before your stop\n")
-        _arrival(line, "Destination", target, service)
+    line.append("\n")
+    line.append(f"{service.service_uid} · {service.run_date} · {service.atoc_name}\n")
+    line.append(f"{_names(service.origin)} → {_names(service.destination)}\n")
+    line.append(
+        f"Checked {datetime.now(GB_TIME):%H:%M:%S} UK · RTT reports, not GPS",
+        style="dim",
+    )
     return line
 
 
 def _arrival(line, label, stop, service):
-    line.append(f"{label}: {stop.description or stop.tiploc} · ", style="bold")
+    separator = "\n" if label == "Destination" else " · "
+    line.append(f"{label}: {stop.description or stop.tiploc}{separator}", style="bold")
     _service_time(line, stop, True, service)
     if notice := _stop_notice(stop):
         line.append(f" — {notice}", style="bold")
@@ -151,7 +162,14 @@ def follow(request: Service, destination: str | None, console: Console) -> None:
         service, progress = _report(request, destination)
         console.print(_snapshot(service, progress))
         if not progress.finished:
-            console.print(Text(f"Refresh: {_refresh(request, destination)}"))
+            command = _refresh(request, destination)
+            label = watch_action(
+                console,
+                "Refresh:",
+                command.removeprefix("choo watch "),
+                action="refresh",
+            )
+            console.print(label.append(" " + command))
         return
     try:
         with Live(console=console, auto_refresh=False) as display:

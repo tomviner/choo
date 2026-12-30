@@ -131,7 +131,8 @@ def test_cancelled(cli, code):
     )
     result = CliRunner().invoke(app, CMD)
     assert result.exit_code == 0 and "Stop cancelled: GLD" in result.output
-    assert ("(Flooding)" in result.output.split("Stop cancelled:")[1]) == bool(code)
+    assert "Service reasons: cancellation (Flooding)" in result.output
+    assert ("(Flooding)" in result.output.splitlines()[0]) == bool(code)
 
 
 def test_wrong_date_and_station(cli):
@@ -246,3 +247,37 @@ def test_cancelled_snapshot(cli):
     assert snap["finished"] and snap["refresh"] is None
     assert snap["lastReport"] is None and snap["destination"]["status"] == "Cancelled"
     assert "Refresh" not in snap["text"]
+
+
+@pytest.mark.parametrize("cancelled", [True, False])
+def test_rich_watch_snapshot(cli, cancelled):
+    import re
+    from html import unescape
+
+    from freezegun import freeze_time
+
+    cli.return_value = train(
+        call(
+            "WAE",
+            description="London Waterloo East",
+            arrivalCancelled=cancelled,
+            realtimeArrival="2109",
+            realtimeGbttArrivalLateness=9,
+            platform="D",
+            platformConfirmed=False,
+        )
+    )
+    env = {"COLUMNS": "36"}
+    with freeze_time("2026-12-30 20:30:00"):
+        page = CliRunner().invoke(app, [*CMD, "WAE", "--html"], env=env)
+        assert page.exit_code == 0 and cli.call_count == 1
+        plain = CliRunner().invoke(app, [*CMD, "WAE"], env=env)
+    code = page.stdout.split("<code>")[1].split("</code>")[0]
+    assert unescape(re.sub(r"<[^>]+>", "", code)) == plain.output
+    assert max(map(len, plain.output.splitlines())) <= 36
+    if cancelled:
+        assert "data-choo-refresh" not in code and "Stop cancelled" in code
+    else:
+        assert 'data-choo-refresh="Q43707 WAE --on 2026-12-30"' in code
+        assert plain.output.startswith("Destination: London Waterloo East")
+        assert "D (unconfirmed)" in plain.output and "+9 min" in plain.output

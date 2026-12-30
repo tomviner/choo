@@ -845,3 +845,42 @@ def test_invalid_train_id_never_becomes_a_watch_action(mock_location):
     result = runner.invoke(app, ["HIB", "WAE", "--html"])
     assert result.exit_code == 0
     assert "data-choo-watch" not in result.stdout and "onclick" not in result.stdout
+
+
+@pytest.mark.parametrize("columns", [36, 80, 116])
+@pytest.mark.parametrize("route", [["board", "HIB"], ["HIB", "MOG"]])
+@freeze_time("2026-03-14 12:00:00")
+def test_html_is_the_same_rich_output(mock_location, columns, route):
+    import re
+    from html import unescape
+
+    env = {"COLUMNS": str(columns)}
+    plain = runner.invoke(app, route, env=env)
+    page = runner.invoke(app, [*route, "--html"], env=env)
+    assert plain.exit_code == page.exit_code == 0
+    code = page.stdout.split("<code>")[1].split("</code>")[0]
+    text = unescape(re.sub(r"<[^>]+>", "", code))
+    assert text == plain.output
+    assert max(map(len, text.splitlines())) <= columns
+    assert code.count("data-choo-watch") == 1
+    if route[0] == "board":
+        assert 'data-choo-watch="W12345 --on 2026-03-14"' in code
+        assert ("┏" in text) == (columns >= 76)
+        assert "W12345" in text and "Northern" in text
+
+
+def test_narrow_help():
+    import os
+    import subprocess
+    import sys
+
+    flags = subprocess.check_output(
+        [sys.executable, "-c", "from choo.app import app; app()", "board", "--help"],
+        env={**os.environ, "COLUMNS": "36"},
+        text=True,
+    )
+    assert "--arrivals" in flags
+    assert max(map(len, flags.splitlines())) <= 36
+    examples = runner.invoke(app, ["help"], env={"COLUMNS": "36"})
+    assert "choo board PAD --arrivals\n" in examples.output
+    assert max(map(len, examples.output.splitlines())) <= 36

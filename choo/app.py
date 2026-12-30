@@ -6,6 +6,7 @@ import datetime as _dt
 import json as _json
 import logging
 import os
+import re
 import sys
 import warnings
 import webbrowser
@@ -36,7 +37,6 @@ from choo.output import (
     format_notices,
     format_service,
     html_document,
-    journey_html,
     stderr_console,
 )
 from choo.resolve import AmbiguousStation, StationNotFound, resolve_station
@@ -84,6 +84,9 @@ class _DefaultGroup(typer.core.TyperGroup):
 
 app = typer.Typer(
     name="choo",
+    # Typer elides long option names in narrow Rich tables.
+    context_settings={"terminal_width": Console().width},
+    rich_markup_mode=None if Console().width < 64 else "rich",
     pretty_exceptions_show_locals=False,
     help=(
         "UK train times. Try choo paddington reading for the next trains, "
@@ -132,8 +135,8 @@ def demo(
 @app.command("help")
 def journey_help():
     """Show common journeys and how to read disruption information."""
-    typer.echo(
-        """Which train can I catch?
+    console = Console()
+    examples = """Which train can I catch?
   choo demo                     Fake data only, no account needed
   choo paddington reading       Next direct trains
   choo board PAD                Departures from London Paddington
@@ -169,7 +172,9 @@ Wider disruption: https://www.nationalrail.co.uk/disruptions/
 Your first live journey guides you through setup. Run choo auth to switch tokens.
 Save a board: choo board PAD --html > board.html
 For all options, run choo --help."""
-    )
+    if console.width < 70:
+        examples = re.sub(r"(?m)^  (choo.*?) {2,}", r"\1\n  ", examples)
+    console.print(Text(examples))
 
 
 _DAY_NAMES = {
@@ -291,7 +296,9 @@ def _web_console(json, html):
     if json and html:
         raise typer.BadParameter("Choose either --json or --html.")
     if html:
-        return Console(file=StringIO(), record=True, width=116, markup=False)
+        return Console(
+            file=StringIO(), record=True, width=Console().width, markup=False
+        )
     return None
 
 
@@ -387,7 +394,7 @@ def _run_next(
     else:
         format_next(web or Console(), response, to_station=to_crs, arrivals=arrivals)
         if web:
-            typer.echo(journey_html(web, response, to_crs))
+            typer.echo(html_document(web))
 
 
 @app.callback(invoke_without_command=True)
@@ -579,16 +586,20 @@ def watch(
     destination: Optional[str] = typer.Argument(None, metavar="DEST"),
     on: Optional[str] = typer.Option(None, "--on", "-d", help="Train start date"),
     use_json: bool = typer.Option(False, "--json", help="One progress snapshot"),
+    html: bool = typer.Option(False, "--html", help="Save one progress snapshot"),
 ):
     """Follow one train to your stop. Refresh every 90s; Ctrl+C to stop."""
+    web = _web_console(use_json, html)
     request = _service_request(uid, on)
     target = _resolve_or_exit(destination) if destination else None
-    _check_auth(export=use_json)
+    _check_auth(export=use_json or html)
     try:
         if use_json:
             typer.echo(_json.dumps(watch_snapshot(request, target)))
         else:
-            follow(request, target, Console())
+            follow(request, target, web or Console())
+            if web:
+                typer.echo(html_document(web))
     except (ResponseError, ValueError) as exc:
         stderr_console().print(Text(f"Watch stopped: {exc}"))
         raise typer.Exit(1) from None

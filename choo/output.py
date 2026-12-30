@@ -6,6 +6,7 @@ import re
 from datetime import datetime
 
 from rich.console import Console
+from rich.style import Style
 from rich.table import Table
 from rich.text import Text
 
@@ -175,21 +176,14 @@ def _marker(i: int) -> str:
     return _MARKERS[i] if i < len(_MARKERS) else f"({i + 1})"
 
 
-def journey_html(console: Console, response: LocationResponse, destination: str) -> str:
-    """Bind compact results to their original run, even across midnight."""
-    page = html_document(console)
-    for i, service in enumerate(response.services):
-        marker = _marker(i)
-        key = f"{service.service_uid} {destination} --on {service.run_date}"
-        # Never attach a command to an ambiguous marker or an untrusted ID.
-        prefix = f"\n{marker} "
-        if page.count(prefix) == 1 and re.fullmatch(
-            r"[A-Z][0-9]{5} [A-Z]{3} --on [0-9]{4}-[0-9]{2}-[0-9]{2}", key
-        ):
-            page = page.replace(
-                prefix, f'\n<span data-choo-watch="{key}">{marker}</span> '
-            )
-    return page
+def watch_action(console, label, args, *, action="watch"):
+    """Carry a dated action on the Rich segment, not on a matching text string."""
+    text = Text(label)
+    if console.record and re.fullmatch(
+        r"[A-Z][0-9]{5}(?: [A-Z]{3})? --on [0-9]{4}-[0-9]{2}-[0-9]{2}", args
+    ):
+        text.stylize(Style(link=f"#choo-{action}:{args}"))
+    return text
 
 
 def format_next(
@@ -222,7 +216,9 @@ def format_next(
 
         line = Text()
         line.append(row_label, style="bold yellow")
-        line.append(f"{marker} ")
+        args = f"{svc.service_uid} {to_station} --on {svc.run_date}"
+        line.append_text(watch_action(console, marker, args))
+        line.append(" ")
         line.append(f"{dep} ")
         if mode := _mode(svc):
             line.append(f"{mode} ", style="bold")
@@ -242,12 +238,26 @@ def format_next(
         console.print(line)
 
 
+def _board_status(svc, evt, status, timed, arrivals):
+    if mode := _mode(svc):
+        status = Text(mode + "\n", style="bold") + status
+    if timed and (progress := _train_progress(svc, evt, arrivals)):
+        status.append("\n" + progress, style="bold")
+    if _request_stop(evt, svc.is_passenger):
+        status.append("\nRequest stop", style="bold")
+    if reasons := _reasons(evt.reasons):
+        status.append("\n" + reasons)
+
+    return status
+
+
 def format_board(console: Console, response: LocationResponse, arrivals=False) -> None:
     """Departure board table."""
     format_notices(console, response)
     if not response.services:
         console.print("No trains found.")
         return
+    narrow = console.width < 76
     table = Table()
     table.add_column("TIME", min_width=6)
     table.add_column("FROM" if arrivals else "DEST")
@@ -267,25 +277,38 @@ def format_board(console: Console, response: LocationResponse, arrivals=False) -
         dest = _endpoints(svc, arrivals)
         timed = timed and svc.is_passenger
         plat = _boarding_platform(svc, arrivals, timed, response.system_status, "\n")
-        if mode := _mode(svc):
-            status = Text(mode + "\n", style="bold") + status
-        if timed and (progress := _train_progress(svc, evt, arrivals)):
-            status.append("\n" + progress, style="bold")
-        if _request_stop(evt, svc.is_passenger):
-            status.append("\nRequest stop", style="bold")
-        if reasons := _reasons(evt.reasons):
-            status.append("\n" + reasons)
-
+        status = _board_status(svc, evt, status, timed, arrivals)
+        uid = watch_action(
+            console, svc.service_uid, f"{svc.service_uid} --on {svc.run_date}"
+        )
+        if narrow:
+            row = Text(f"{dep}  {dest}\n")
+            row.stylize("bold")
+            if plat:
+                row.append("Plat " + plat.replace("\n", " · ") + "\n")
+            row.append_text(status)
+            row.append("\n")
+            uid.stylize("cyan")
+            row.append_text(uid)
+            if mixed:
+                row.append(f"\n{svc.run_date}")
+            row.append(f"  {svc.atoc_name}", style="dim")
+            console.print(row)
+            console.print()
+            continue
+        if mixed:
+            uid.append(f"\n{svc.run_date}")
         table.add_row(
             dep,
             Text(dest),
             Text(plat),
             status,
             Text(svc.atoc_name),
-            Text(f"{svc.service_uid}\n{svc.run_date}" if mixed else svc.service_uid),
+            uid,
         )
 
-    console.print(table)
+    if not narrow:
+        console.print(table)
     # A UID alone selects today's run, even on a board for a different day.
     example = next((s for s in response.services if s.run_date != today), None)
     if example:
@@ -350,7 +373,8 @@ def format_service(console: Console, response: ServiceResponse) -> None:
         console.print(Text(mode, style="bold"))
     format_notices(console, response)
     for loc in response.locations:
-        name = (loc.description or loc.tiploc).ljust(20)
+        name = loc.description or loc.tiploc
+        name = name + "\n " if console.width < 64 else name.ljust(20)
         departure = loc.gbtt_booked_departure or loc.realtime_departure
         arrival = loc.gbtt_booked_arrival or loc.realtime_arrival
         split = (
@@ -423,7 +447,7 @@ def html_document(console: Console, *, demo: bool = False) -> str:
         if demo
         else ""
     )
-    return console.export_html(
+    page = console.export_html(
         theme=MONOKAI,
         inline_styles=True,
         code_format="""<!doctype html>
@@ -439,4 +463,11 @@ a {{color:#8aebdc;text-underline-offset:.2em}}
 </style></head><body><pre><code>{code}</code></pre></body></html>""".replace(
             "__TITLE__", title
         ).replace("__PREVIEW__", preview),
+    )
+
+    # Preserve the data-choo-watch contract without turning controls into URLs.
+    return re.sub(
+        r'<a href="#choo-(watch|refresh):([^"]+)">([^<]+)</a>',
+        r'<span data-choo-\1="\2">\3</span>',
+        page,
     )

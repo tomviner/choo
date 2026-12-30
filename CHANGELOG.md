@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Narrow terminals get stacked boards. Watch leads with your stop and supports HTML snapshots.
+
 ## 0.4.2 — 2026-12-30
 
 - Watch supports JSON snapshots. Future reports no longer count as arrivals or departures.

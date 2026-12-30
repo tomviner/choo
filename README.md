@@ -269,7 +269,9 @@ Refresh the 2,610 bundled stations from GitHub. A failed or incomplete download 
 
 The default is terminal output. Use `--html` for a standalone page with
 colours and clickable station names, or `--json` for scripts. Both work
-with journeys, boards and calling patterns.
+with journeys, boards, calling patterns and Watch. HTML follows the terminal
+width. Try `COLUMNS=40 choo watch Q43707 GLD --html > trip.html` to preview
+a narrow terminal.
 
 ```bash
 choo board PAD --html > departures.html
