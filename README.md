@@ -3,7 +3,7 @@
 Check a direct UK train, its platform and any reported delays or cancellations.
 Use the terminal or the [Python library](#traintimes-sdk). Both ship in `choo`.
 
-[Changelog](https://github.com/tomviner/choo/blob/choo/CHANGELOG.md) · [Issues and upcoming work](https://github.com/tomviner/choo/issues) · [Releases](https://github.com/tomviner/choo/releases)
+[Changelog](https://github.com/tomviner/choo/blob/main/CHANGELOG.md) · [Issues and upcoming work](https://github.com/tomviner/choo/issues) · [Releases](https://github.com/tomviner/choo/releases)
 
 ## Try Choo
 
@@ -280,7 +280,7 @@ Both token variables take precedence over the file saved by `choo auth`.
 ## Check station notices
 
 A train can be running even when a station entrance is closed. Choo shows
-train-level disruption from [Realtime Trains](https://github.com/tomviner/choo/blob/choo/RTT.md),
+train-level disruption from [Realtime Trains](https://github.com/tomviner/choo/blob/main/RTT.md),
 not station-wide alerts.
 
 In terminals that support links, open a station name in the journey or board

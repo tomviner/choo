@@ -23,7 +23,7 @@ dependencies = [
 choo = "choo.app:app"
 
 [project.urls]
-Changelog = "https://github.com/tomviner/choo/blob/choo/CHANGELOG.md"
+Changelog = "https://github.com/tomviner/choo/blob/main/CHANGELOG.md"
 Homepage = "https://github.com/tomviner/choo"
 
 [dependency-groups]

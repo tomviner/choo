@@ -12,7 +12,7 @@
   Distinguish unavailable information from an all-clear.
 - Prefer memorable defaults and example-led help to more switches or
   guessed intent. Show alternatives when a station is ambiguous.
-- Ship one package from the default branch. Keep the Python API
+- Keep `main` as the only long-lived branch. Ship one package from it. Keep the Python API
   (`traintimes.sdk`) usable independently of terminal output. Rail semantics
   belong in the shared library, presentation in the CLI. Protect existing
   imports, scripts and machine-readable output.
