@@ -27,6 +27,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v7
+      - name: Check PyPI release history
+        run: python3 scripts/changelog.py "$(uv version --short)"
       - run: uv build
       - run: python3 scripts/check_sdist.py dist/*.tar.gz
       - name: Smoke test the source distribution outside the checkout

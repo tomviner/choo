@@ -701,6 +701,7 @@ def test_station_links_on_arrival_heading(mock_location, monkeypatch):
 
     from rich.console import Console
 
+    monkeypatch.setenv("TERM", "xterm-256color")
     out = StringIO()
     con = Console(file=out, force_terminal=True, width=120)
     monkeypatch.setattr("choo.app.stderr_console", lambda: con)

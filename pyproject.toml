@@ -24,6 +24,7 @@ dependencies = [
 choo = "choo.app:app"
 
 [project.urls]
+Changelog = "https://github.com/tomviner/choo/blob/choo/CHANGELOG.md"
 Homepage = "https://github.com/tomviner/choo"
 
 [dependency-groups]
@@ -41,6 +42,7 @@ build-backend = "uv_build"
 
 [tool.uv.build-backend]
 module-root = ""
+source-include = ["CHANGELOG.md", "RTT.md"]
 module-name = ["choo", "traintimes"]
 
 [tool.ruff]

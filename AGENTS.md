@@ -23,3 +23,15 @@
   shipped or was decided, why, how it was checked, and what remains. Link
   the relevant change and any open follow-up. A closed investigation does
   not mean its proposed feature shipped.
+
+## Release history
+
+- Add a short passenger or Python user note to `CHANGELOG.md` under
+  `## Unreleased` with each user-visible change. Describe the effect, not
+  the implementation. Keep unreleased work out of PyPI.
+- Run `scripts/release.sh` for a normal release. It dates those notes and
+  refreshes the generated **Release history** at the end of README.md (the
+  PyPI description). Don't edit that section by hand. For corrections to
+  published history, run `python3 scripts/changelog.py "$(uv version --short)" --write`.
+- Update `RTT.md` when API coverage changes. Check the live PyPI description,
+  changelog link and both artifacts after publication.

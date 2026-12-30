@@ -12,6 +12,8 @@ jobs:
 
       - uses: astral-sh/setup-uv@v7
 
+      - name: Check PyPI release history
+        run: python3 scripts/changelog.py "$(uv version --short)"
       - run: uv build
       - name: Validate PyPI source archive headers
         run: python3 scripts/check_sdist.py dist/*.tar.gz

@@ -26,13 +26,15 @@ echo ""
 
 # 3. Bump version
 echo "Bumping version ($BUMP)..."
-uv version --bump "$BUMP"
+NEXT=$(uv version --bump "$BUMP" --dry-run --short)
+python3 scripts/changelog.py "$NEXT" --release
+uv version "$NEXT"
 NEW_VERSION=$(uv version --short)
 echo "New version: $NEW_VERSION"
 echo ""
 
 # 4. Commit version bump
-git add pyproject.toml uv.lock
+git add pyproject.toml uv.lock CHANGELOG.md README.md
 git commit -m "release: v$NEW_VERSION"
 
 # 5. Push
