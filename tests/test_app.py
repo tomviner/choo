@@ -739,3 +739,22 @@ def test_options_before_service(mock_service):
     result = runner.invoke(app, ["--json", "--on", "2026-03-14", "service", "A12345"])
     assert result.exit_code == 0
     assert json.loads(result.stdout)["serviceUid"] == "A12345"
+
+
+@pytest.mark.parametrize("route", [["board", "PAD"], ["service", "A12345"]])
+def test_legacy_outage_has_no_traceback(route, monkeypatch, requests_mock):
+    monkeypatch.setenv("CHOO_AUTH", "test:test")
+    requests_mock.get(rm.ANY, text="<html>private upstream detail</html>")
+    result = runner.invoke(app, route)
+    assert result.exit_code == 1
+    assert "Invalid JSON from RTT" in result.stderr
+    assert "private upstream detail" not in result.output
+    assert "Traceback" not in result.output
+
+
+def test_legacy_error_message_is_literal(monkeypatch, requests_mock):
+    monkeypatch.setenv("CHOO_AUTH", "test:test")
+    requests_mock.get(rm.ANY, json={"error": "[red]closed[/red]"}, status_code=503)
+    result = runner.invoke(app, ["board", "PAD"])
+    assert result.exit_code == 1
+    assert "[red]closed[/red]" in result.stderr

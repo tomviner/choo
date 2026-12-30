@@ -4,6 +4,7 @@ from datetime import datetime
 import requests
 from dotenv import load_dotenv
 from purl import Template
+from pydantic import ValidationError
 
 from choo.config import get_auth
 
@@ -59,31 +60,21 @@ class RTTBase:
         return self.uri
 
     def get(self):
-        response = requests.get(self.uri, auth=self.auth, timeout=15)
-        if not response.ok:
-            try:
-                json_data = response.json()
-            except ValueError:
-                raise ResponseError(response.reason)
-            if 'error' in json_data:
-                raise ResponseError(
-                    '{}: {}'.format(
-                        json_data.get('errcode', '<no errcode>'), json_data['error']
-                    )
-                )
-            # If we got here, response is not OK but no 'error' key in JSON
-            raise ResponseError(f'{response.status_code}: {response.reason}')
+        try:
+            response = requests.get(self.uri, auth=self.auth, timeout=15)
+        except requests.RequestException:
+            raise ResponseError("Could not reach Realtime Trains. Try again.") from None
 
         try:
             json_data = response.json()
         except ValueError:
-            raise ResponseError(f'{response.text=}')
-        if 'error' in json_data:
-            raise ResponseError(
-                '{}: {}'.format(
-                    json_data.get('errcode', '<no errcode>'), json_data['error']
-                )
-            )
+            message = "Invalid JSON from RTT." if response.ok else response.reason
+            raise ResponseError(message) from None
+        if isinstance(json_data, dict) and "error" in json_data:
+            code = json_data.get("errcode", "<no errcode>")
+            raise ResponseError(f"{code}: {json_data['error']}")
+        if not response.ok:
+            raise ResponseError(f"{response.status_code}: {response.reason}")
         return json_data
 
 
@@ -140,8 +131,10 @@ class Location(RTTBase):
             raise ResponseError(
                 "Legacy RTT cannot distinguish the UK clock change hour."
             )
-        json_data = super().get()
-        return LocationResponse.model_validate(json_data)
+        try:
+            return LocationResponse.model_validate(super().get())
+        except ValidationError:
+            raise ResponseError("Unexpected RTT station response.") from None
 
 
 class Service(RTTBase):
@@ -175,5 +168,7 @@ class Service(RTTBase):
         auth = self.auth
         if isinstance(auth, str):
             return ng.service(self.request, auth)
-        json_data = super().get()
-        return ServiceResponse.model_validate(json_data)
+        try:
+            return ServiceResponse.model_validate(super().get())
+        except ValidationError:
+            raise ResponseError("Unexpected RTT service response.") from None

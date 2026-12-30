@@ -263,6 +263,11 @@ if response.services:
         print(loc.description, loc.gbtt_booked_departure or loc.gbtt_booked_arrival)
 ```
 
+Catch `traintimes.sdk.ResponseError` around `.get()` to handle network
+failures and unexpected responses on both NG and legacy v1. A failed lookup
+is different from an empty board: don't tell passengers there are no trains
+when the data is unavailable.
+
 ## Development
 
 Run `uv run ruff check .`, `uv run ruff format --check .` and

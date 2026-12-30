@@ -296,7 +296,7 @@ class TestErrorHandling:
         requests_mock.get(subject.uri, text='<html>Not JSON</html>', status_code=200)
         with pytest.raises(ResponseError) as exc:
             subject.get()
-        assert 'response.text=' in exc.value.message
+        assert exc.value.message == 'Invalid JSON from RTT.'
 
     def test_ok_response_with_json_error_key(self, requests_mock):
         """Test handling of OK response that contains an error key"""
@@ -318,3 +318,20 @@ def test_station_url_is_offline(requests_mock):
     for invalid in (None, "", "PAD/../", "PÄD", "PAD\n"):
         assert station_url(invalid) is None
     assert not requests_mock.called
+
+
+@pytest.mark.parametrize("payload", [[], {"bad": "unexpected body"}])
+def test_malformed_legacy_payload(requests_mock, payload):
+    for request in [Location("PAD"), Service("A12345", datetime.date.today())]:
+        requests_mock.get(request.uri, json=payload)
+        with pytest.raises(ResponseError, match="Unexpected RTT"):
+            request.get()
+
+
+def test_legacy_network_failure(requests_mock):
+    import requests
+
+    request = Location("PAD")
+    requests_mock.get(request.uri, exc=requests.Timeout("internal diagnostic"))
+    with pytest.raises(ResponseError, match="Could not reach Realtime Trains"):
+        request.get()

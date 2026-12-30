@@ -254,7 +254,7 @@ def _lookup(
     try:
         response = Location(from_crs, to_crs, when=when, arrivals=arrivals).get()
     except ResponseError as exc:
-        stderr_console().print(f"API error: {exc.message}")
+        stderr_console().print(Text(f"API error: {exc.message}"))
         raise typer.Exit(code=1)
 
     if response.services or on is not None:
@@ -494,7 +494,7 @@ def service(
     try:
         response = request.get()
     except ResponseError as e:
-        err.print(f"[bold red]✗ API error: {e.message}[/]")
+        err.print(Text(f"✗ API error: {e.message}", style="bold red"))
         raise typer.Exit(1)
 
     err.print(f"  {uid} — {response.atoc_name} — {response.run_date:%d %b %Y}")
