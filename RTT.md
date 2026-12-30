@@ -38,9 +38,11 @@ same public classes. Its `.uri` property describes v1, not the NG request.
 - **Which run?** The board uses the service's origin date (NG `departureDate`,
   Python `run_date`, JSON `runDate`) for its `choo service --on` hint. A stop
   after midnight may belong to a train that started the previous day.
+  Choo keeps each scheduled and live UK call date separately from that
+  origin date. It doesn't estimate dates from legacy HHMM strings.
 - **Worth checking next:** NG defines a passenger vehicle count at a stop.
-  Check coverage and reliability
-  before promising train length; a count doesn't identify the right coach.
+  Check coverage and reliability before promising train length;
+  a count doesn't identify the right coach.
 - **Not requested:** generic cross-network queries, reference stop lists
   (station matching works offline), detailed mode, allocations and Know Your
   Train facilities. Some require additional entitlements. Choo doesn't

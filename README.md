@@ -154,16 +154,28 @@ choo board --on tomorrow             # defaults to home station
 To see every stop, copy the train’s UID from the last column of `choo board`.
 For example, if the board shows `C41053`, run `choo service C41053`.
 If the train started yesterday, use its **start date**, not your boarding date.
-For example, for the 00:26 at Reading on 30 December that started on the 29th,
+For the 00:26 at Reading on 30 December that started on the 29th,
 use `choo service W76945 --on 2026-12-29`. When dates vary, the board shows
 the date under each UID. Otherwise, one example covers the whole board
 unless all trains start today (the default). In JSON, pair `serviceUid` with `runDate`.
+
+A date before a time means a different UK day from your search (or from the
+train's start in `choo service`). For example, `23:58 → 15 Jul 00:02` is a
+four-minute delay from the evening of 14 July.
+
 Where RTT advertises a split or join, look for **Splits here** or **Joins
 here** at the stop. Check the destination on your coach before boarding:
 Choo doesn't know which coaches go where. These are advertised arrangements,
 not live confirmation. Altered or cancelled calls don't show this advice.
 The SDK's `loc.public_associations` (JSON: `publicAssociations`) lists the
 advertised RTT join/divide types, even if the call was later cancelled.
+
+The SDK keeps its HHMM strings and adds UK dates when supplied. For example,
+pair `loc.gbtt_booked_departure` with `loc.gbtt_booked_departure_date` and
+`loc.realtime_arrival` with `loc.realtime_arrival_date` (JSON:
+`gbttBookedDepartureDate`, `realtimeArrivalDate`). A missing forecast has no
+forecast date. The board's `query_date` (`queryDate`) is the date requested
+from the portal, or null for an undated lookup.
 
 ### `choo config`
 

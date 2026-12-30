@@ -5,6 +5,7 @@ Passenger and Python API changes, newest first. [Open issues](https://github.com
 ## Unreleased
 
 - Boards show which start date to use with `choo service` for overnight trains and journeys on other days.
+- Spot times that cross midnight, including delays. The SDK and JSON now include UK dates alongside scheduled and live call times.
 
 ## 0.2.6 — 2026-12-30
 

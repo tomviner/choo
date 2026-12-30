@@ -141,12 +141,21 @@ class LocationEvent(BaseModel):
     wtt_booked_departure: str | None = Field(default=None, alias="wttBookedDeparture")
     wtt_booked_pass: str | None = Field(default=None, alias="wttBookedPass")
     gbtt_booked_arrival: str | None = Field(default=None, alias="gbttBookedArrival")
+    gbtt_booked_arrival_date: _dt.date | None = Field(
+        default=None, alias="gbttBookedArrivalDate"
+    )
     gbtt_booked_departure: str | None = Field(default=None, alias="gbttBookedDeparture")
+    gbtt_booked_departure_date: _dt.date | None = Field(
+        default=None, alias="gbttBookedDepartureDate"
+    )
     origin: list[Pair] = Field(default_factory=list)
     destination: list[Pair] = Field(default_factory=list)
     is_call: bool | None = Field(default=None, alias="isCall")
     is_public_call: bool | None = Field(default=None, alias="isPublicCall")
     realtime_arrival: str | None = Field(default=None, alias="realtimeArrival")
+    realtime_arrival_date: _dt.date | None = Field(
+        default=None, alias="realtimeArrivalDate"
+    )
     realtime_arrival_actual: bool | None = Field(
         default=None, alias="realtimeArrivalActual"
     )
@@ -160,6 +169,9 @@ class LocationEvent(BaseModel):
         default=None, alias="realtimeGbttArrivalLateness"
     )
     realtime_departure: str | None = Field(default=None, alias="realtimeDeparture")
+    realtime_departure_date: _dt.date | None = Field(
+        default=None, alias="realtimeDepartureDate"
+    )
     realtime_departure_actual: bool | None = Field(
         default=None, alias="realtimeDepartureActual"
     )
@@ -226,6 +238,7 @@ class LocationResponse(BaseModel):
     system_status: SystemStatus | None = Field(default=None, alias="systemStatus")
     reasons: list[Reason] = Field(default_factory=list)
 
+    query_date: _dt.date | None = Field(default=None, alias="queryDate")
     location: StationSummary
     filter: StationFilter | None = None
     services: list[LocationService] = Field(default_factory=list)

@@ -812,3 +812,54 @@ def test_today_needs_no_origin_hint(api):
 def test_one_origin_date_per_board(api):
     board = run_cli("board", "MOG", "--arrivals", "--on", "tomorrow")
     assert "choo service A11111 --on 2026-12-30" in board
+
+
+@freeze_time("2026-07-14 22:00")
+def test_board_and_service_distinguish_midnight_in_british_summer_time(api):
+    # The UTC day does not change. The UK calendar day does.
+    timing = dict(
+        scheduleAdvertised="2026-07-14T22:58:00Z",
+        realtimeActual="2026-07-14T23:02:00Z",
+    )
+    item = dict(
+        ITEM,
+        scheduleMetadata=dict(META, departureDate="2026-07-14"),
+        temporalData=dict(arrival=timing, displayAs="CALL"),
+    )
+    api.get(BASE + "gb-nr/location", json=dict(BOARD, services=[item]))
+    api.get(
+        BASE + "gb-nr/service",
+        json={"service": dict(item, locations=[dict(item, location=STOP)])},
+    )
+    assert "15 Jul 00:02" in run_cli("HHY", "MOG", "--arrivals")
+    assert "15 Jul" in run_cli("board", "MOG", "--arrivals")
+    assert "23:58 → 15 Jul 00:02" in run_cli("service", "A11111")
+    call = Service("A11111", date(2026, 7, 14)).get().locations[0]
+    assert call.gbtt_booked_arrival_date == date(2026, 7, 14)
+    assert call.realtime_arrival_date == date(2026, 7, 15)
+    assert call.realtime_arrival == "0002"
+
+
+@freeze_time("2026-12-30")
+@pytest.mark.parametrize("cancelled", [False, True])
+def test_next_day_departure_with_unusable_prediction(api, cancelled):
+    timing = dict(
+        scheduleAdvertised="2027-01-01T00:05:00",
+        realtimeForecast="2027-01-02T00:05:00",
+        realtimeNoReport=True,
+        isCancelled=cancelled,
+    )
+    item = dict(
+        ITEM,
+        scheduleMetadata=dict(META, departureDate="2026-12-31"),
+        temporalData=dict(departure=timing, displayAs="CALL"),
+    )
+    api.get(BASE + "gb-nr/location", json=dict(BOARD, services=[item]))
+    args = ["HHY", "MOG", "--on", "tomorrow", "--at", "23:55"]
+    output = run_cli(*args)
+    assert "01 Jan 00:05" in output and "02 Jan" not in output
+    assert ("Cancelled" if cancelled else "No report") in output
+    detail = json.loads(run_cli(*args, "--json"))["services"][0]["locationDetail"]
+    assert detail["gbttBookedDepartureDate"] == "2027-01-01"
+    assert detail["realtimeDepartureDate"] is None
+    assert "01 Jan" not in run_cli("HHY", "MOG", "--on", "2027-01-01")

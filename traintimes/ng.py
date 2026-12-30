@@ -81,10 +81,14 @@ def _instant(value):
     return dt.astimezone(timezone.utc)
 
 
-def _hhmm(value):
+def _local(value):
     if not value:
         return None
-    return _instant(value).astimezone(GB_TIME).strftime("%H%M")
+    return _instant(value).astimezone(GB_TIME)
+
+
+def _hhmm(value):
+    return value.strftime("%H%M") if value else None
 
 
 def _pairs(stops):
@@ -92,7 +96,7 @@ def _pairs(stops):
         dict(
             description=stop["location"]["description"],
             tiploc=(stop["location"].get("longCodes") or [""])[0],
-            publicTime=_hhmm(stop["temporalData"].get("scheduleAdvertised")),
+            publicTime=_hhmm(_local(stop["temporalData"].get("scheduleAdvertised"))),
         )
         for stop in stops or []
     ]
@@ -145,8 +149,12 @@ def _timings(data, direction, health):
         if delay is None:
             delta = _instant(expected) - _instant(booked)
             delay = int(delta.total_seconds() / 60)
+    booked = _local(booked)
+    expected = _local(expected)
     return {
         direction + "Cancelled": cancelled,
+        "gbttBooked" + suffix + "Date": booked.date() if booked else None,
+        "realtime" + suffix + "Date": expected.date() if expected else None,
         "gbttBooked" + suffix: _hhmm(booked),
         "realtime" + suffix: _hhmm(expected),
         "realtime" + suffix + "Actual": bool(expected and actual),
@@ -243,11 +251,11 @@ def _params(req):
     return params
 
 
-def _board(data, arrivals):
+def _board(data, req):
     health = SystemStatus.model_validate(data.get("systemStatus") or {})
     query = data["query"]
     station = _station(query["location"])
-    direction = "arrival" if arrivals else "departure"
+    direction = "arrival" if req.arrivals else "departure"
     services = []
     # RTT also returns 200 with a full window echo but no services key.
     # Don't turn an incomplete response into a false empty board.
@@ -267,7 +275,7 @@ def _board(data, arrivals):
         call = _call_type(temporal, direction)
         if call in (
             "OPERATIONAL_ONLY",
-            "ADVERTISED_PICK_UP" if arrivals else "ADVERTISED_SET_DOWN",
+            "ADVERTISED_PICK_UP" if req.arrivals else "ADVERTISED_SET_DOWN",
         ):
             continue
         services.append(
@@ -282,6 +290,7 @@ def _board(data, arrivals):
         if query.get(key)
     }
     return LocationResponse(
+        queryDate=req.date,
         systemStatus=health,
         reasons=data.get("reasons") or [],
         location=station,
@@ -293,7 +302,7 @@ def _board(data, arrivals):
 def location(req, token):
     data = _get("gb-nr/location", exchange(token), **_params(req))
     try:
-        return _board(data, req.arrivals)
+        return _board(data, req)
     except (KeyError, TypeError, AttributeError, ValueError):
         raise ResponseError("Unexpected RTT station response.") from None
 

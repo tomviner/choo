@@ -41,21 +41,30 @@ def _status_text(lateness: int | None, cancelled: bool) -> Text:
     return Text(f"+{lateness} min", style="red")
 
 
-def _clock(raw):
-    return f"{raw[:2]}:{raw[2:4]}" if raw and len(raw) >= 4 else raw or ""
+def _clock(raw, day, reference):
+    clock = f"{raw[:2]}:{raw[2:4]}" if raw and len(raw) >= 4 else raw or ""
+    return f"{day:%d %b} {clock}" if clock and day and day != reference else clock
 
 
-def _call(event: LocationEvent, arrivals: bool, planned=False):
+def _call(event: LocationEvent, arrivals: bool, reference, planned=False):
     if arrivals:
-        booked = event.gbtt_booked_arrival
-        expected = event.realtime_arrival
+        booked = _clock(
+            event.gbtt_booked_arrival, event.gbtt_booked_arrival_date, reference
+        )
+        expected = _clock(
+            event.realtime_arrival, event.realtime_arrival_date, reference
+        )
         actual = event.realtime_arrival_actual
         missing = event.realtime_arrival_no_report
         delay = event.realtime_gbtt_arrival_lateness
         cancelled = event.arrival_cancelled
     else:
-        booked = event.gbtt_booked_departure
-        expected = event.realtime_departure
+        booked = _clock(
+            event.gbtt_booked_departure, event.gbtt_booked_departure_date, reference
+        )
+        expected = _clock(
+            event.realtime_departure, event.realtime_departure_date, reference
+        )
         actual = event.realtime_departure_actual
         missing = event.realtime_departure_no_report
         delay = event.realtime_gbtt_departure_lateness
@@ -64,10 +73,10 @@ def _call(event: LocationEvent, arrivals: bool, planned=False):
     if not (event.arrival_cancelled or event.departure_cancelled):
         cancelled = event.display_as in ("CANCELLED_CALL", "CANCELLED_PASS")
     if cancelled or planned:
-        return _clock(booked), _status_text(None, True), False
+        return booked, _status_text(None, True), False
     if missing or not expected:
         return (
-            _clock(booked),
+            booked,
             Text("No report" if missing else "Scheduled", "dim"),
             False,
         )
@@ -75,7 +84,7 @@ def _call(event: LocationEvent, arrivals: bool, planned=False):
     if delay is not None:
         status.append(" ")
         status.append_text(_status_text(delay, False))
-    return _clock(expected), status, True
+    return expected, status, True
 
 
 def _mode(service: LocationService | ServiceResponse) -> str:
@@ -152,10 +161,11 @@ def format_next(
         console.print("No trains found.")
         return
 
+    reference = response.query_date or datetime.now(GB_TIME).date()
     for i, svc in enumerate(services):
         marker = _MARKERS[i] if i < len(_MARKERS) else f"({i + 1})"
         evt = svc.location_detail
-        dep, status, timed = _call(evt, arrivals, svc.planned_cancel)
+        dep, status, timed = _call(evt, arrivals, reference, svc.planned_cancel)
         timed = timed and svc.is_passenger
         plat = _platform(evt, timed, response.system_status)
         countdown = (
@@ -190,12 +200,13 @@ def format_board(console: Console, response: LocationResponse, arrivals=False) -
         console.print("No trains found.")
         return
     table = Table()
-    table.add_column("TIME")
+    table.add_column("TIME", min_width=6)
     table.add_column("FROM" if arrivals else "DEST")
     table.add_column("PLATFORM")
     table.add_column("STATUS", min_width=10)
     table.add_column("OPERATOR")
     today = datetime.now(GB_TIME).date()
+    reference = response.query_date or today
     mixed = len({svc.run_date for svc in response.services}) > 1
     table.add_column(
         "UID / --on" if mixed else "UID", style="cyan", min_width=10 if mixed else 6
@@ -203,7 +214,7 @@ def format_board(console: Console, response: LocationResponse, arrivals=False) -
 
     for svc in response.services:
         evt = svc.location_detail
-        dep, status, timed = _call(evt, arrivals, svc.planned_cancel)
+        dep, status, timed = _call(evt, arrivals, reference, svc.planned_cancel)
         dest = _endpoints(svc, arrivals)
         timed = timed and svc.is_passenger
         plat = _platform(evt, timed, response.system_status)
@@ -256,8 +267,12 @@ def _stop_notice(loc: LocationEvent) -> str:
 
 
 def _service_time(line, loc, arrivals, response):
-    clock, status, timed = _call(loc, arrivals)
-    booked = _clock(loc.gbtt_booked_arrival if arrivals else loc.gbtt_booked_departure)
+    clock, status, timed = _call(loc, arrivals, response.run_date)
+    booked = _clock(
+        loc.gbtt_booked_arrival if arrivals else loc.gbtt_booked_departure,
+        loc.gbtt_booked_arrival_date if arrivals else loc.gbtt_booked_departure_date,
+        response.run_date,
+    )
     if booked and booked != clock:
         line.append(f"{booked} → ")
     line.append(f"{clock} ")
