@@ -249,7 +249,14 @@ def _board(data, arrivals):
     station = _station(query["location"])
     direction = "arrival" if arrivals else "departure"
     services = []
-    for item in data["services"] or []:
+    # RTT also returns 200 with a full window echo but no services key.
+    # Don't turn an incomplete response into a false empty board.
+    if "services" not in data and not (query.get("timeFrom") and query.get("timeTo")):
+        raise ValueError("Missing station window")
+    items = data.get("services")
+    if items is not None and not isinstance(items, list):
+        raise ValueError("Invalid services")
+    for item in items or []:
         temporal = item["temporalData"]
         event = temporal.get(direction) or {}
         if not event.get("scheduleAdvertised") or temporal.get("displayAs") in (

@@ -732,3 +732,38 @@ def test_call_without_public_times(api):
     text = run_cli("service", "A11111")
     assert "Moorgate" in text and "No advertised time" in text
     assert "Plat " not in text
+
+
+def test_empty_200_window_preserves_query_and_notices(api):
+    # A live VIC-BOG query returned 200 with a window and no services key.
+    query = dict(
+        location=START,
+        filterTo=STOP,
+        timeFrom="2026-12-30T10:00:00+00:00",
+        timeTo="2026-12-30T11:00:00+00:00",
+    )
+    api.get(
+        BASE + "gb-nr/location",
+        json={
+            "query": query,
+            "systemStatus": {"rttCore": "SCHEDULE_ONLY"},
+            "reasons": [{"type": "CANCEL", "shortText": "Line blocked"}],
+        },
+    )
+    args = ["board", "HHY", "MOG", "--on", "2026-12-30", "--at", "10:00"]
+    result = run_cli(*args)
+    assert "No trains found" in result and "Line blocked" in result
+    assert "RTT data limited" in result
+    assert api.call_count == 2
+    data = json.loads(run_cli(*args, "--json"))
+    assert data["services"] == [] and data["filter"]["to"]["crs"] == "MOG"
+
+
+@pytest.mark.parametrize(
+    "extra", [{}, {"services": {}}, {"services": False}, {"services": ""}]
+)
+def test_incomplete_board_is_not_an_empty_window(api, extra):
+    api.get(BASE + "gb-nr/location", json=dict(query={"location": START}, **extra))
+    with pytest.raises(ResponseError, match="station response"):
+        Location("HHY").get()
+    assert api.call_count == 2
