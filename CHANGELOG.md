@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.4.1 — 2026-12-30
+
 - Compact HTML journeys identify each train and your stop for Watch.
 
 ## 0.4.0 — 2026-12-30
