@@ -347,6 +347,10 @@ a live station and service lookup. These count towards your quota.
 
 ## Release history
 
+### 0.3.3 — 2026-12-30
+
+- Try `choo demo` offline with clearly labelled fake trains.
+
 ### 0.3.2 — 2026-12-30
 
 - Set up Realtime Trains on your first journey without rerunning the command.
