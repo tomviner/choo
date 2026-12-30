@@ -282,6 +282,10 @@ a live station and service lookup. These count towards your quota.
 
 ## Release history
 
+### 0.2.6 — 2026-12-30
+
+- Start with offline examples, then follow the setup steps for a live board or a direct journey. The CLI explains where to get a token when none is configured.
+
 ### 0.2.5 — 2026-12-30
 
 - See whether you're boarding a train, a replacement bus or a scheduled bus. Boards mark non-passenger services and show advertised destinations (origins for arrivals).

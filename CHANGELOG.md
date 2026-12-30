@@ -4,6 +4,8 @@ Passenger and Python API changes, newest first. [Open issues](https://github.com
 
 ## Unreleased
 
+## 0.2.6 — 2026-12-30
+
 - Start with offline examples, then follow the setup steps for a live board or a direct journey. The CLI explains where to get a token when none is configured.
 
 ## 0.2.5 — 2026-12-30
