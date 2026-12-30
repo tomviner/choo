@@ -125,6 +125,13 @@ choo HIB WAE --on tomorrow --at 08:00</pre>
 <pre>choo config alias.home HHY
 choo config alias.work MOG</pre>
 
+<h2>Follow your train</h2>
+<p>Find your train’s UID on the board. For example, if it’s Q43707:</p>
+<pre>choo board WAT GLD
+choo watch Q43707 GLD</pre>
+<p>See the last recorded stop, the next calls and your arrival at Guildford.
+These are railway reports, not GPS. Use the train’s start date with <code>--on</code>
+if it started yesterday. The terminal refreshes every 90 seconds. Press Ctrl+C to stop.</p>
 <h2>Reading the board</h2>
 <p><strong>Scheduled</strong> is a timetable, not a promise.
 <strong>Plat 0 (changed)</strong> means the train is using platform 0 instead of

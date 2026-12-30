@@ -40,6 +40,7 @@ from choo.output import (
 )
 from choo.resolve import AmbiguousStation, StationNotFound, resolve_station
 from choo.stations import load_stations
+from choo.watch import follow
 from traintimes.models import GB_TIME, LocationResponse, journey_time
 from traintimes.ng import exchange
 from traintimes.sdk import Location, ResponseError, Service, station_url
@@ -142,6 +143,10 @@ Planning ahead (UK local time)
     Leave Highbury & Islington around 08:00.
   choo HHY MOG --on tomorrow --at 08:00 --arrivals
     Arrive at Moorgate around 08:00, not necessarily by 08:00.
+
+On the train
+  choo watch G54821             Follow a UID from choo board
+  choo watch G54821 MOG         Follow to your stop, e.g. Moorgate
 
 Where does it stop?
   choo service G54821           Use a UID from the board
@@ -557,6 +562,33 @@ def board_cmd(
             typer.echo(html_document(web))
 
 
+def _service_request(uid: str, on: str | None) -> Service:
+    date = _build_when(at=None, on=on) or _dt.datetime.now(GB_TIME).date()
+    try:
+        return Service(uid.upper(), date)
+    except ValidationError:
+        raise typer.BadParameter(
+            "Use a service UID from the board, e.g. G54821.", param_hint="UID"
+        ) from None
+
+
+@app.command()
+def watch(
+    uid: str = typer.Argument(..., metavar="UID", help="Train UID from choo board"),
+    destination: Optional[str] = typer.Argument(None, metavar="DEST"),
+    on: Optional[str] = typer.Option(None, "--on", "-d", help="Train start date"),
+):
+    """Follow one train to your stop. Refresh every 90s; Ctrl+C to stop."""
+    request = _service_request(uid, on)
+    target = _resolve_or_exit(destination) if destination else None
+    _check_auth(export=False)
+    try:
+        follow(request, target, Console())
+    except (ResponseError, ValueError) as exc:
+        stderr_console().print(Text(f"Watch stopped: {exc}"))
+        raise typer.Exit(1) from None
+
+
 @app.command()
 def service(
     uid: str = typer.Argument(..., metavar="UID", help="Service UID (e.g., G54821)"),
@@ -567,22 +599,9 @@ def service(
     html: bool = typer.Option(False, "--html", help="Output a standalone HTML page"),
 ):
     """Full calling pattern for a service."""
-    date = _dt.datetime.now(GB_TIME).date()
-    if on:
-        when = _build_when(at=None, on=on)
-        if isinstance(when, _dt.datetime):
-            date = when.date()
-        else:
-            date = when
-
     web = _web_console(use_json, html)
     err = stderr_console()
-    try:
-        request = Service(uid.upper(), date)
-    except ValidationError:
-        raise typer.BadParameter(
-            "Use a service UID from the board, e.g. G54821.", param_hint="UID"
-        ) from None
+    request = _service_request(uid, on)
     _check_auth(export=use_json or html)
     try:
         response = request.get()

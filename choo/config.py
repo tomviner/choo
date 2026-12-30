@@ -22,6 +22,7 @@ RESERVED_ALIAS_NAMES = {
     "auth",
     "stations",
     "demo",
+    "watch",
     "help",
 }
 DEFAULT_COUNT = 5
@@ -57,17 +58,19 @@ def _save_config(config: dict[str, str]) -> None:
     _config_file().write_text(json.dumps(config, indent=2) + "\n")
 
 
+def _key(key: str) -> str:
+    return key.lower() if key.startswith("alias.") else key
+
+
 def config_get(key: str) -> str | None:
-    """Get a config value by dotted key."""
-    # Env vars override: alias.home → CHOO_ALIAS_HOME
-    if key.startswith("alias."):
-        alias_name = key[6:]
-        env_key = f"CHOO_ALIAS_{alias_name.upper()}"
-        env_val = os.environ.get(env_key)
-        if env_val:
-            return env_val
-    config = _load_config()
-    return config.get(key)
+    """Read the same effective value used by station resolution."""
+    return config_list().get(_key(key))
+
+
+def _remove_variants(config: dict[str, str], key: str) -> None:
+    for saved in list(config):
+        if _key(saved) == _key(key):
+            del config[saved]
 
 
 def config_set(key: str, value: str) -> None:
@@ -81,24 +84,27 @@ def config_set(key: str, value: str) -> None:
             )
         value = value.upper()
     config = _load_config()
-    config[key] = value
+    _remove_variants(config, key)
+    config[_key(key)] = value
     _save_config(config)
 
 
 def config_unset(key: str) -> None:
     """Remove a config value."""
     config = _load_config()
-    config.pop(key, None)
+    _remove_variants(config, key)
     _save_config(config)
 
 
 def config_list() -> dict[str, str]:
     """Get all config values, with env var overrides applied."""
-    config = _load_config()
+    saved = _load_config()
+    # Preserve the previously working lowercase spelling on a collision.
+    config = {_key(k): saved.get(_key(k), v) for k, v in saved.items()}
     # Overlay env aliases
     prefix = "CHOO_ALIAS_"
     for env_key, env_val in os.environ.items():
-        if env_key.startswith(prefix):
+        if env_key.startswith(prefix) and env_val.strip():
             name = env_key[len(prefix) :].lower()
             config[f"alias.{name}"] = env_val
     return config

@@ -182,6 +182,32 @@ choo next HHY MOG --arrivals --at 08:00  # arriving at Moorgate around 08:00
 choo board --on tomorrow             # defaults to home station
 ```
 
+### `choo watch UID [DEST]`
+
+Already on board? Find your train’s UID on the departure board. Use the
+**train’s start date** if it started before midnight. For example:
+
+```bash
+choo board WAT GLD
+choo watch Q43707 GLD            # follow to Guildford
+choo watch Q43707                # follow to the end of the service
+choo watch Q43707 --on 2026-12-30
+```
+
+The last report is a recorded arrival or departure, not GPS. Check the next
+listed stops, platform changes and your expected arrival. **Scheduled** is
+timetable only. Reports may lag. A train can pass a stop without a recorded
+arrival; check the announcements on board.
+
+In an interactive terminal Choo checks every 90 seconds, for up to 160 checks.
+Press Ctrl+C to stop. A recorded arrival, cancellation of your stop or a later
+report beyond it ends the watch. Connection failures get two retries; a rate
+limit stops the watch. Redirected output gives one snapshot, not a background job.
+
+In Python, call `Service(uid, start_date).get().progress("GLD")` for one
+snapshot. It provides `last_report`, `upcoming`, `cancelled`, `destination` and
+`finished`. Omit the station code for the final advertised arrival.
+
 ### `choo service UID`
 
 To see every stop, copy the train’s UID from the last column of `choo board`.
@@ -287,6 +313,7 @@ Stations can be specified as:
 | `RTT_AUTH` | Refresh token used if `CHOO_AUTH` is unset |
 | `CHOO_ALIAS_*` | Station aliases (e.g., `CHOO_ALIAS_HOME=HHY`) |
 
+Station aliases are case-insensitive. Blank alias overrides are ignored.
 Both token variables take precedence over the file saved by `choo auth`.
 
 ## Check station notices

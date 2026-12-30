@@ -16,6 +16,10 @@ class ResponseError(Exception):
         super().__init__(message)
 
 
+class TemporaryError(ResponseError):
+    """A connection or server failure, not an auth or quota error."""
+
+
 def _get(path, token, **params):
     try:
         r = requests.get(
@@ -26,7 +30,7 @@ def _get(path, token, **params):
             allow_redirects=False,
         )
     except requests.RequestException:
-        raise ResponseError("Could not reach Realtime Trains. Try again.") from None
+        raise TemporaryError("Could not reach Realtime Trains. Try again.") from None
     if r.status_code in (401, 403):
         raise ResponseError(
             "RTT denied access. Run choo auth with the copied token, not its ID."
@@ -50,7 +54,8 @@ def _get(path, token, **params):
         }
         return {"query": query, "services": []}
     if r.status_code != 200:
-        raise ResponseError(f"RTT returned HTTP {r.status_code} for {path}.")
+        error = TemporaryError if 500 <= r.status_code < 600 else ResponseError
+        raise error(f"RTT returned HTTP {r.status_code} for {path}.")
     try:
         return r.json()
     except ValueError:

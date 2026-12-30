@@ -80,6 +80,7 @@ class TestConfigGetSet:
             "auth",
             "stations",
             "demo",
+            "watch",
             "help",
         }
 
@@ -148,3 +149,34 @@ class TestGetDefaultCount:
         assert get_default_count() == 5
         config_set("next.count", "abc")
         assert get_default_count() == 5
+
+
+def test_alias_case_and_blank_override(monkeypatch):
+    from choo.resolve import resolve_station
+
+    config_set("alias.Home", "pad")
+    monkeypatch.setenv("CHOO_ALIAS_HOME", "")
+    assert config_get("alias.HOME") == get_aliases()["home"] == "PAD"
+    assert resolve_station("Home") == resolve_station("home") == "PAD"
+    monkeypatch.setenv("CHOO_ALIAS_HOME", "KGX")
+    assert config_get("alias.Home") == resolve_station("HOME") == "KGX"
+    monkeypatch.delenv("CHOO_ALIAS_HOME")
+    config_unset("alias.HOME")
+    assert not get_aliases()
+
+
+@pytest.mark.parametrize("legacy", [True, False])
+def test_saved_mixed_case_aliases(tmp_path, legacy):
+    folder = tmp_path / "choo"
+    folder.mkdir()
+    path = folder / ("aliases.json" if legacy else "config.json")
+    original = {"home": "PAD", "Home": "BTN", "Work": "KGX"}
+    values = original if legacy else {f"alias.{k}": v for k, v in original.items()}
+    path.write_text(json.dumps(values))
+    assert get_aliases() == {"home": "PAD", "work": "KGX"}
+    assert json.loads(path.read_text()) == values
+    config_set("next.count", "3")
+    config_set("alias.WORK", "WAT")
+    assert config_get("alias.work") == "WAT"
+    config_unset("alias.Home")
+    assert get_aliases() == {"work": "WAT"}

@@ -2,6 +2,7 @@
 
 import datetime as _dt
 import re
+from dataclasses import dataclass
 from enum import Enum
 from typing import Annotated
 from zoneinfo import ZoneInfo
@@ -262,6 +263,25 @@ class LocationResponse(BaseModel):
         return value
 
 
+@dataclass(frozen=True)
+class JourneyProgress:
+    """A snapshot based on recorded events, not the timetable or device GPS."""
+
+    last_report: LocationEvent | None
+    upcoming: tuple[LocationEvent, ...]
+    cancelled: tuple[LocationEvent, ...]
+    destination: LocationEvent
+    finished: bool
+
+
+def _arrival_call(stop: LocationEvent) -> bool:
+    return (
+        stop.display_as not in ("PASS", "CANCELLED_PASS")
+        and stop.call_type not in ("OPERATIONAL_ONLY", "ADVERTISED_PICK_UP")
+        and bool(stop.gbtt_booked_arrival or stop.realtime_arrival)
+    )
+
+
 class ServiceResponse(BaseModel):
     """Full response payload for the service information endpoint."""
 
@@ -287,6 +307,38 @@ class ServiceResponse(BaseModel):
     locations: list[LocationEvent]
     realtime_activated: bool = Field(default=False, alias="realtimeActivated")
     running_identity: str | None = Field(default=None, alias="runningIdentity")
+
+    def progress(self, destination: str | None = None) -> JourneyProgress:
+        """Follow to a unique destination CRS, or the final advertised arrival."""
+        calls = [i for i, stop in enumerate(self.locations) if _arrival_call(stop)]
+        if not self.is_passenger or not calls:
+            raise ValueError("No passenger arrivals to follow on this service.")
+        if destination is not None:
+            calls = [i for i in calls if self.locations[i].crs == destination.upper()]
+            if not calls:
+                raise ValueError("No advertised arrival at that station on this train.")
+            if len(calls) > 1:
+                raise ValueError("Repeated stop. Watch without a destination instead.")
+        end = calls[-1]
+        target = self.locations[end]
+        latest = max(
+            (
+                i
+                for i, stop in enumerate(self.locations)
+                if stop.realtime_arrival_actual or stop.realtime_departure_actual
+            ),
+            default=-1,
+        )
+        ahead = tuple(
+            stop for stop in self.locations[latest + 1 : end] if _arrival_call(stop)
+        )
+        return JourneyProgress(
+            self.locations[latest] if latest >= 0 else None,
+            tuple(stop for stop in ahead if not stop.arrival_cancelled),
+            tuple(stop for stop in ahead if stop.arrival_cancelled),
+            target,
+            latest >= end or target.arrival_cancelled,
+        )
 
     def cancellation_reason(self, stop: LocationEvent, *, arrivals: bool) -> str | None:
         """Return unambiguous service text for this cancelled arrival or departure."""

@@ -15,6 +15,8 @@ The CLI and Python SDK share the same [client](traintimes/ng.py).
   Use `service.cancellation_reason(stop, arrivals=True)` for matching
   arrival text, or `arrivals=False` for departure text. Missing or conflicting
   explanations return `None`.
+- **Watch** follows one service UID and origin date. Only recorded events advance
+  progress; forecasts and the timetable never prove arrival.
 - **Boarding** uses reported platforms, coach counts and call restrictions
   when supplied. Stop progress (`service_location`, JSON `serviceLocation`)
   maps RTT's location status from approaching the station to departing.
