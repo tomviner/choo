@@ -366,6 +366,9 @@ class ServiceRequest(BaseModel):
         cls, service_uid: str, date: _dt.date | _dt.datetime
     ) -> "ServiceRequest":
         if isinstance(date, _dt.datetime):
+            # Only the British calendar date matters, not the wall-clock hour.
+            if date.utcoffset() is not None:
+                date = date.astimezone(GB_TIME)
             parsed_date = date.date()
         elif isinstance(date, _dt.date):
             parsed_date = date

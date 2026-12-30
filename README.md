@@ -296,7 +296,9 @@ link without a network request, returning `None` without a three-letter code.
 Install `choo` into your Python environment and run `choo auth` first.
 The SDK translates [Realtime Trains](https://realtimetrains.github.io/api-specification/)
 boards and service details into Pydantic models. Use the service’s run date,
-especially around midnight.
+especially around midnight. If you supply a timezone-aware `datetime` to
+`Service`, use the departure instant at the origin: Choo takes its British
+calendar date. A plain `date` or naive `datetime` already specifies that date.
 
 ```python
 from traintimes.sdk import Location, Service

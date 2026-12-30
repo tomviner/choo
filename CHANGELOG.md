@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Prioritise upcoming departures, show train progress and distinguish passing trains and cancellation causes.
+- Prioritise upcoming trains, show progress, passes and cancellation causes, and use UK service dates in Python.
 
 ## 0.3.0 — 2026-12-30
 

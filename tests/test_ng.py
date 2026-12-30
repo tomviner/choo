@@ -394,6 +394,7 @@ def test_clock_change_hour_needs_clarification(api, day):
 @pytest.mark.parametrize(
     "instant,expected",
     [
+        ("2026-01-01T00:30:00+02:00", "2025-12-31T22:30:00+00:00"),
         ("2026-07-01T23:30:00+00:00", "2026-07-02T00:30:00+01:00"),
         ("2026-10-25T00:30:00+00:00", "2026-10-25T01:30:00+01:00"),
         ("2026-10-25T01:30:00+00:00", "2026-10-25T01:30:00+00:00"),
@@ -402,6 +403,13 @@ def test_clock_change_hour_needs_clarification(api, day):
 def test_aware_sdk_time_keeps_instant(api, instant, expected):
     Location("MOG", when=datetime.fromisoformat(instant)).get()
     assert api.last_request.qs["timefrom"] == [expected.lower()]
+    service = Service("A11111", datetime.fromisoformat(instant))
+    assert service.params["departureDate"] == expected[:10]
+
+
+def test_naive_service_date_needs_no_clock_disambiguation():
+    service = Service("A11111", datetime(2026, 10, 25, 1, 30))
+    assert service.params["departureDate"] == "2026-10-25"
 
 
 @pytest.mark.parametrize(
