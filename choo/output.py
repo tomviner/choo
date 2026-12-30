@@ -215,7 +215,7 @@ def format_service(console: Console, response: ServiceResponse) -> None:
         console.print(Text(mode, style="bold"))
     format_notices(console, response)
     for loc in response.locations:
-        name = (loc.description or loc.tiploc)[:20].ljust(20)
+        name = (loc.description or loc.tiploc).ljust(20)
         departure = loc.gbtt_booked_departure or loc.realtime_departure
         arrival = loc.gbtt_booked_arrival or loc.realtime_arrival
         split = (

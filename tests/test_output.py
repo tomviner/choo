@@ -409,3 +409,14 @@ def test_next_without_advertised_destination():
     )
     text = console.file.getvalue()
     assert "14:32" in text and " · to " not in text
+
+
+def test_service_preserves_station_disambiguators():
+    console = _console()
+    names = ["Northumberland Park (London)", "Northumberland Park (Tyne and Wear)"]
+    for name in names:
+        stop = {"tiploc": "NPK", "description": name, "gbttBookedDeparture": "1845"}
+        format_service(console, _make_service_response(locations=[stop]))
+    text = console.file.getvalue()
+    for name in names:
+        assert name + " 18:45" in text
