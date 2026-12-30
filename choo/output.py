@@ -75,6 +75,16 @@ def _call(event: LocationEvent, arrivals: bool, planned=False):
     return _clock(expected), status, True
 
 
+def _platform(event: LocationEvent, timed: bool, health) -> str:
+    if not timed or not event.platform or (health and health.degraded):
+        return ""
+    if not event.platform_confirmed:
+        return f"{event.platform} (unconfirmed)"
+    if event.platform_changed:
+        return f"{event.platform} (changed)"
+    return event.platform
+
+
 def _reasons(reasons):
     return "; ".join(
         dict.fromkeys(
@@ -119,7 +129,7 @@ def format_next(
         marker = _MARKERS[i] if i < len(_MARKERS) else f"({i + 1})"
         evt = svc.location_detail
         dep, status, timed = _call(evt, arrivals, svc.planned_cancel)
-        plat = f"Plat {evt.platform}" if evt.platform and timed else ""
+        plat = _platform(evt, timed, response.system_status)
         countdown = (
             f"{svc.countdown_minutes}m"
             if timed and svc.countdown_minutes is not None
@@ -130,7 +140,7 @@ def format_next(
         line.append(f"{marker} ")
         line.append(f"{dep} ")
         if plat:
-            line.append(f"{plat} ")
+            line.append(f"Plat {plat} ")
         line.append_text(status)
         if countdown:
             line.append(f" ({countdown})")
@@ -160,14 +170,14 @@ def format_board(console: Console, response: LocationResponse, arrivals=False) -
         if arrivals:
             origins = svc.origin or evt.origin
             dest = origins[0].description if origins else ""
-        plat = evt.platform if timed else ""
+        plat = _platform(evt, timed, response.system_status)
         if evt.reasons:
             status.append("\n" + _reasons(evt.reasons))
 
         table.add_row(
             dep,
             Text(dest),
-            Text(plat or ""),
+            Text(plat),
             status,
             Text(svc.atoc_name),
             svc.service_uid,
@@ -207,6 +217,8 @@ def format_service(console: Console, response: ServiceResponse) -> None:
             if booked and booked != clock:
                 line.append(f"{booked} → ")
             line.append(f"{clock} ")
+            if plat := _platform(loc, timed, response.system_status):
+                line.append(f"Plat {plat} ")
             line.append_text(status)
             if timed:
                 line.append(_progress(loc, arrivals))

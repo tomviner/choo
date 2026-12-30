@@ -418,3 +418,73 @@ def test_legacy_cannot_encode_repeated_hour(monkeypatch, requests_mock):
 def test_clock_change_date_window(api, day, minutes):
     Location("PAD", when=date.fromisoformat(day)).get()
     assert api.last_request.qs["timewindow"] == [minutes]
+
+
+@pytest.mark.parametrize(
+    "platform,health,display,number,confirmed,changed,label",
+    [
+        ({"planned": "1", "actual": "0"}, {}, "CALL", "0", True, True, "0 (changed)"),
+        ({"planned": "0", "actual": "0"}, {}, "CALL", "0", True, False, "0"),
+        ({"actual": "2"}, {}, "CALL", "2", True, None, "2"),
+        ({"planned": "0"}, {}, "CALL", "0", False, None, "0 (unconfirmed)"),
+        (
+            {"planned": "1", "forecast": "3"},
+            {},
+            "CALL",
+            "3",
+            False,
+            None,
+            "3 (unconfirmed)",
+        ),
+        ({}, {}, "CALL", None, False, None, ""),
+        ({"planned": "1", "actual": "2"}, {}, "CANCELLED", None, False, None, ""),
+        (
+            {"planned": "1", "actual": "2"},
+            {"rttCore": "REALTIME_DEGRADED"},
+            "CALL",
+            "2",
+            False,
+            None,
+            "",
+        ),
+    ],
+)
+def test_platform_advice(
+    api, platform, health, display, number, confirmed, changed, label
+):
+    item = dict(
+        ITEM,
+        locationMetadata={"platform": platform},
+        temporalData={"displayAs": display, "arrival": ARR},
+    )
+    api.get(
+        BASE + "gb-nr/location", json=dict(BOARD, services=[item], systemStatus=health)
+    )
+    api.get(
+        BASE + "gb-nr/service",
+        json=dict(
+            systemStatus=health,
+            service=dict(ITEM, locations=[dict(item, location=STOP)]),
+        ),
+    )
+    args = ("HHY", "MOG", "--arrivals")
+    event = Location("MOG", arrivals=True).get().services[0].location_detail
+    assert event.platform == number
+    assert event.platform_confirmed is confirmed
+    assert event.platform_changed is changed
+    assert (
+        json.loads(run_cli("board", *args, "--json"))["services"][0]["locationDetail"][
+            "platformChanged"
+        ]
+        is changed
+    )
+    board = run_cli("board", *args)
+    row = next(line for line in board.splitlines() if "08:0" in line)
+    assert row.split("│")[3].strip() == label
+    for text in [run_cli("next", *args), run_cli("service", "A11111")]:
+        if label:
+            assert f"Plat {label}" in text
+        else:
+            assert "Plat " not in text
+        assert ("(changed)" in text) == (changed is True)
+        assert ("(unconfirmed)" in text) == ("unconfirmed" in label)

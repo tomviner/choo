@@ -158,6 +158,7 @@ def _event(item, station, direction, health):
     data = item["temporalData"]
     platform = (item.get("locationMetadata") or {}).get("platform") or {}
     actual = platform.get("actual")
+    planned = platform.get("planned")
     display = data.get("displayAs")
     cancelled = _cancelled(data, direction)
     if cancelled and display not in ("STARTS", "TERMINATES"):
@@ -166,6 +167,7 @@ def _event(item, station, direction, health):
     departure = _timings(data, "departure", health)
     selected = arrival if direction == "arrival" else departure
     stale = health.degraded or not selected["realtime" + direction.title()]
+    confirmed = bool(actual and not stale)
     return dict(
         realtimeActivated=bool(
             arrival["realtimeArrival"] or departure["realtimeDeparture"]
@@ -176,10 +178,9 @@ def _event(item, station, direction, health):
         crs=station["crs"],
         description=station["name"],
         displayAs=display,
-        platform=None
-        if cancelled
-        else (actual or platform.get("forecast") or platform.get("planned")),
-        platformConfirmed=bool(actual and not stale),
+        platform=None if cancelled else (actual or platform.get("forecast") or planned),
+        platformConfirmed=confirmed,
+        platformChanged=actual != planned if confirmed and planned else None,
         serviceLocation=None
         if stale
         else {

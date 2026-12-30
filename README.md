@@ -82,6 +82,10 @@ RTT NG accepts the offset; legacy v1 cannot tell the repeated hours apart.
   has not received a report for this arrival or departure.
 - **Expected** is a forecast; **Actual** is a recorded time. Delays are
   relative to the advertised time. Times are local to Britain.
+- **Plat 0 (changed)** means RTT reports platform 0 instead of the planned
+  platform. **Unconfirmed** means the number is not verified, even if there
+  is a train forecast. Check the station screens. Choo hides platform advice
+  for cancelled calls, timetable-only times, missing reports and limited data.
 - If RTT reports limited data, Choo ignores forecasts but keeps recorded
   times. Forecasts before the current minute also fall back to the timetable.
   RTT does not give a last-update time for every prediction.
@@ -95,6 +99,9 @@ With the portal API, `--json` includes `systemStatus` and `reasons`. Check
 `gbttBookedDeparture` is the timetable; `realtimeDeparture` is null without
 a usable time, and `realtimeDepartureActual` distinguishes a recorded time
 from a forecast. `realtimeDepartureNoReport` preserves RTT's missing report flag.
+Check `platformConfirmed` before relying on `platform`. `platformChanged` is
+true or false only when Choo can compare a confirmed platform with the plan;
+null means unknown. The SDK fields use snake case.
 If the window is empty and you didn't specify a date, Choo checks tomorrow.
 If tomorrow has trains, Choo prints any warnings for the original window
 to stderr before switching. Otherwise it keeps the original board, telling
