@@ -237,6 +237,14 @@ class LocationResponse(BaseModel):
     filter: StationFilter | None = None
     services: list[LocationService] = Field(default_factory=list)
 
+    def unrecorded_departures(self) -> list[LocationService]:
+        """Board rows without a recorded departure, including cancellations."""
+        return [
+            service
+            for service in self.services
+            if not service.location_detail.realtime_departure_actual
+        ]
+
     @field_validator("services", mode="before")
     @classmethod
     def _coerce_null_services(

@@ -1100,3 +1100,37 @@ def test_no_misleading_train_progress(api, case):
     for args in [("next", "HHY", "MOG"), ("board", "HHY"), ("service", "A11111")]:
         text = run_cli(*args)
         assert "AT PLATFORM" not in text and "UNKNOWN" not in text
+
+
+@freeze_time("2026-12-30 07:56")
+def test_next_count_skips_recorded_departures_not_cancellations(api):
+    def train(uid, departure):
+        return dict(
+            ITEM,
+            scheduleMetadata=dict(META, identity=uid),
+            temporalData=dict(displayAs="CALL", departure=departure),
+        )
+
+    services = [
+        train("A11111", dict(DEP, realtimeActual=DEP["scheduleAdvertised"])),
+        train("A22222", dict(scheduleAdvertised="2026-12-30T08:10:00")),
+        train(
+            "A33333", dict(scheduleAdvertised="2026-12-30T08:20:00", isCancelled=True)
+        ),
+    ]
+    api.get(BASE + "gb-nr/location", json=dict(BOARD, services=services))
+    args = ["HHY", "MOG", "--count", "1"]
+    assert "08:10" in run_cli(*args)
+    assert "08:10" in run_cli(*args, "--html")
+    assert "Cancelled" in run_cli("HHY", "MOG", "--count", "2")
+    assert "07:56" in run_cli(*args, "--at", "07:55")
+    assert "07:56" in run_cli(*args, "--on", "today")
+    assert "07:56" in run_cli("board", "HHY", "MOG")
+    data = json.loads(run_cli(*args, "--json"))
+    assert [row["serviceUid"] for row in data["services"]] == ["A22222"]
+    board = Location("HHY", "MOG").get()
+    assert [s.service_uid for s in board.unrecorded_departures()] == [
+        "A22222",
+        "A33333",
+    ]
+    assert len(board.services) == 3

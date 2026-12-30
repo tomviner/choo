@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Show live train progress at the platform and identify pass-through stations.
+- Show train progress, mark pass-through stations and prioritise upcoming departures.
 
 ## 0.3.0 — 2026-12-30
 

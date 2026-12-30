@@ -314,7 +314,11 @@ def _run_next(
     to_crs = _resolve_or_exit(to_station)
     web = _web_console(json, html)
     response = _lookup(web or stderr_console(), from_crs, to_crs, at, on, arrivals)
-    response.services = response.services[:count]
+    services = response.services
+    if not arrivals and at is None and on is None:
+        # Keep the original reports if that is all RTT returned.
+        services = response.unrecorded_departures() or services
+    response.services = services[:count]
 
     if json:
         typer.echo(_json.dumps(response.model_dump(by_alias=True), default=str))

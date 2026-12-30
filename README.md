@@ -69,6 +69,12 @@ choo next KGX YRK --on monday        # CRS codes work too
 choo next KGX YRK --count 10         # show 10 results
 ```
 
+When you ask for the next departures now, trains already recorded as having
+left don't take up `--count` slots unless they're the only results. Cancellations
+stay visible. Use `board`, `--at` or `--on` for the original window. Python
+departure boards offer `board.unrecorded_departures()` for rows without an
+actual departure, including cancellations and missing reports.
+
 Journey options work before or after the route: `choo --at 08:30 pad rdg`
 and `choo pad rdg --at 08:30` ask for the same trains.
 
@@ -99,7 +105,8 @@ In Python, pass a timezone-aware `datetime` to `Location` for an exact instant.
 - **10 coaches** beside a confirmed platform is the reported passenger
   vehicle count at that stop, not a guarantee or a guide to coach positions.
   Choo shows it for forecast train departures unless the train is leaving
-  or has an advertised split or join at the stop. The length can change during the journey.
+  or has an advertised split or join at the stop. The length can change during
+  the journey.
 - **Request stop** means the service may not stop automatically. Check the
   operator’s instructions before travelling. In `choo service`, **Set down only**
   means you can't board; **Pick up only** means you can't get off.
