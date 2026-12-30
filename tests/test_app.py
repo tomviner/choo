@@ -758,3 +758,19 @@ def test_legacy_error_message_is_literal(monkeypatch, requests_mock):
     result = runner.invoke(app, ["board", "PAD"])
     assert result.exit_code == 1
     assert "[red]closed[/red]" in result.stderr
+
+
+@pytest.mark.parametrize("command", ["board", "next"])
+def test_legacy_filtered_arrivals_warn_about_anchor(mock_location, command):
+    result = runner.invoke(app, [command, "HIB", "WAE", "--arrivals", "--json"])
+    assert result.exit_code == 0
+    assert "arrivals at HIB, not WAE" in result.stderr
+    assert "choo board WAE --arrivals" in result.stderr
+    assert "/search/HIB/to/WAE/arrivals" in mock_location.last_request.url
+    assert json.loads(result.stdout)["location"]["crs"] == "HIB"
+
+
+def test_single_station_arrivals_need_no_warning(mock_location):
+    result = runner.invoke(app, ["board", "HIB", "--arrivals"])
+    assert result.exit_code == 0
+    assert "Legacy RTT" not in result.stderr

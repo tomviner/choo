@@ -249,6 +249,14 @@ def _lookup(
     arrivals: bool,
 ) -> LocationResponse:
     when = _build_when(at, on)
+    if arrivals and to_crs and isinstance(get_auth(), tuple):
+        stderr_console().print(
+            Text(
+                f"Legacy RTT: arrivals at {from_crs}, not {to_crs}.\n"
+                f"For all arrivals there, use choo board {to_crs} --arrivals.",
+                style="yellow",
+            )
+        )
     _print_interpretation(from_crs, to_crs, when, arrivals)
 
     try:

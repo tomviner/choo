@@ -71,6 +71,9 @@ Journey options work before or after the route: `choo --at 08:30 pad rdg`
 and `choo pad rdg --at 08:30` ask for the same trains.
 
 The portal API normally returns a one-hour window from now or `--at`.
+With legacy v1 credentials the board is always anchored at the first station.
+Choo warns on filtered legacy arrivals; use `choo board MOG --arrivals` for
+all arrivals at Moorgate, or RTT NG to filter them by origin.
 An arrival window can include trains just before that time; it is not an arrive-by deadline.
 Dates and times use British local time, even on a computer abroad. On clock
 change days, omit `--at` or choose a time outside the skipped or repeated
