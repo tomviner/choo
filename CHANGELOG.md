@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.0 — 2026-12-30
+
 - Save journeys as HTML with station links. See reported coach counts. RTT requires a token.
 
 ## 0.2.7 — 2026-12-30

@@ -320,6 +320,10 @@ a live station and service lookup. These count towards your quota.
 
 ## Release history
 
+### 0.3.0 — 2026-12-30
+
+- Save journeys as HTML with station links. See reported coach counts. RTT requires a token.
+
 ### 0.2.7 — 2026-12-30
 
 - Show overnight service dates and distinguish board notices from train cancellations.
