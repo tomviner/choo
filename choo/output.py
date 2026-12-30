@@ -121,21 +121,23 @@ def _platform(event: LocationEvent, timed: bool, health) -> str:
 
 
 def _reasons(reasons):
-    return "; ".join(
-        dict.fromkeys(
-            reason.short_text or reason.long_text or reason.code
-            for reason in reasons
-            if reason.short_text or reason.long_text or reason.code
-        )
-    )
+    labels = {"CANCEL": "cancellation", "DELAY": "delay"}
+    entries = []
+    for reason in reasons:
+        detail = reason.short_text or reason.long_text or reason.code
+        if detail:
+            kind = labels.get(reason.type)
+            entries.append(f"{kind} ({detail})" if kind else detail)
+    return "; ".join(dict.fromkeys(entries))
 
 
 def format_notices(console, response):
     health = response.system_status
     if health and health.degraded:
         console.print(Text("RTT data limited: forecasts unavailable.", style="yellow"))
-    if response.reasons:
-        console.print(Text(_reasons(response.reasons)))
+    if reasons := _reasons(response.reasons):
+        scope = "Board" if isinstance(response, LocationResponse) else "Service"
+        console.print(Text(f"{scope} reasons: {reasons}"))
 
 
 def _names(stops) -> str:
@@ -188,8 +190,8 @@ def format_next(
             line.append(" · from " if arrivals else " · to ").append(names)
         if _request_stop(evt, svc.is_passenger):
             line.append(" — Request stop", style="bold")
-        if evt.reasons:
-            line.append(" — " + _reasons(evt.reasons))
+        if reasons := _reasons(evt.reasons):
+            line.append(" — " + reasons)
         console.print(line)
 
 
@@ -222,8 +224,8 @@ def format_board(console: Console, response: LocationResponse, arrivals=False) -
             status = Text(mode + "\n", style="bold") + status
         if _request_stop(evt, svc.is_passenger):
             status.append("\nRequest stop", style="bold")
-        if evt.reasons:
-            status.append("\n" + _reasons(evt.reasons))
+        if reasons := _reasons(evt.reasons):
+            status.append("\n" + reasons)
 
         table.add_row(
             dep,

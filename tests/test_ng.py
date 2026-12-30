@@ -863,3 +863,30 @@ def test_next_day_departure_with_unusable_prediction(api, cancelled):
     assert detail["gbttBookedDepartureDate"] == "2027-01-01"
     assert detail["realtimeDepartureDate"] is None
     assert "01 Jan" not in run_cli("HHY", "MOG", "--on", "2027-01-01")
+
+
+@pytest.mark.parametrize("command", ["board", "next"])
+def test_board_reasons_are_not_a_train_cancellation(api, command):
+    unknown = {"type": "CANCEL", "code": "ZW", "shortText": "unknown reason"}
+    reasons = [unknown, unknown, {"type": "DELAY", "longText": "Signal fault"}]
+    api.get(BASE + "gb-nr/location", json=dict(BOARD, reasons=reasons))
+    args = [command, "HHY", "MOG", "--arrivals"]
+    output = run_cli(*args)
+    assert (
+        "Board reasons: cancellation (unknown reason); delay (Signal fault)" in output
+    )
+    assert output.count("unknown reason") == 1
+    assert "Cancelled" not in output and "Actual" in output
+    data = json.loads(run_cli(*args, "--json"))
+    assert data["reasons"][0]["code"] == "ZW"
+    assert not data["services"][0]["locationDetail"]["arrivalCancelled"]
+
+
+def test_reason_is_scoped_to_service_not_board(api):
+    service = dict(
+        ITEM, locations=[], reasons=[{"type": "DELAY", "code": "AB"}, {"type": "OTHER"}]
+    )
+    api.get(BASE + "gb-nr/service", json={"service": service})
+    output = run_cli("service", "A11111")
+    assert "Service reasons: delay (AB)" in output
+    assert "Board reasons" not in output and "None" not in output

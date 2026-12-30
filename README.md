@@ -104,7 +104,9 @@ In Python, pass a timezone-aware `datetime` to `Location` for an exact instant.
   RTT does not give a last-update time for every prediction.
 - **Cancelled** refers to this call, not necessarily the whole train. A
   service can arrive but not depart, or start here instead. Use `choo service UID`
-  to see the affected legs. Reasons appear when supplied by RTT.
+  to see the affected legs. **Board reasons** describe the search window,
+  not necessarily a train shown. Check each row for its own status.
+  **Service reasons** refer to the train you opened.
   Service UIDs are case-insensitive (for example, `G54821` or `g54821`).
 
 With the portal API, `--json` includes `systemStatus` and `reasons`. Check
