@@ -1,1 +1,1 @@
-"""RealTimeTrains Pull API SDK."""
+"""UK train times from Realtime Trains."""

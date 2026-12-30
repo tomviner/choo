@@ -233,7 +233,7 @@ def _event(item, station, direction, health):
     )
 
 
-def _params(req):
+def location_params(req):
     params = {"code": req.station}
     if req.to_station:
         if req.arrivals:
@@ -302,7 +302,7 @@ def _board(data, req):
 
 
 def location(req, token):
-    data = _get("gb-nr/location", exchange(token), **_params(req))
+    data = _get("gb-nr/location", exchange(token), **location_params(req))
     try:
         return _board(data, req)
     except (KeyError, TypeError, AttributeError, ValueError):
@@ -315,13 +315,12 @@ def _service_direction(data):
     return "departure" if data.get("departure") else "arrival"
 
 
+def service_params(req):
+    return {"identity": req.service_uid, "departureDate": req.date.isoformat()}
+
+
 def service(req, token):
-    data = _get(
-        "gb-nr/service",
-        exchange(token),
-        identity=req.service_uid,
-        departureDate=req.date.isoformat(),
-    )
+    data = _get("gb-nr/service", exchange(token), **service_params(req))
     try:
         item = data["service"]
         health = SystemStatus.model_validate(data.get("systemStatus") or {})

@@ -385,7 +385,7 @@ class TestFormatService:
         assert "?" in output
 
 
-def test_legacy_bus_does_not_imply_replacement():
+def test_unspecified_bus_does_not_imply_replacement():
     console = _console()
     bus = _make_location_service(serviceType="bus")
     format_next(console, _make_location_response([bus]))
@@ -420,3 +420,18 @@ def test_service_preserves_station_disambiguators():
     text = console.file.getvalue()
     for name in names:
         assert name + " 18:45" in text
+
+
+def test_live_time_without_known_delay():
+    from choo.output import _call
+    from traintimes.models import LocationEvent
+
+    event = LocationEvent.model_validate(
+        {
+            "tiploc": "PAD",
+            "displayAs": "CALL",
+            "realtimeDeparture": "1500",
+            "realtimeActivated": True,
+        }
+    )
+    assert _call(event, False, None)[1].plain == "Expected"

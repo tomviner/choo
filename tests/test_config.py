@@ -28,23 +28,23 @@ def _isolate_config(monkeypatch, tmp_path):
 
 class TestGetAuth:
     def test_choo_auth_env(self, monkeypatch):
-        monkeypatch.setenv("CHOO_AUTH", "user:pass")
-        assert get_auth() == ("user", "pass")
+        monkeypatch.setenv("CHOO_AUTH", "user")
+        assert get_auth() == "user"
 
     def test_rtt_auth_fallback(self, monkeypatch):
-        monkeypatch.setenv("RTT_AUTH", "rttuser:rttpass")
-        assert get_auth() == ("rttuser", "rttpass")
+        monkeypatch.setenv("RTT_AUTH", "rttuser")
+        assert get_auth() == "rttuser"
 
     def test_choo_auth_takes_precedence(self, monkeypatch):
-        monkeypatch.setenv("CHOO_AUTH", "choo:secret")
-        monkeypatch.setenv("RTT_AUTH", "rtt:other")
-        assert get_auth() == ("choo", "secret")
+        monkeypatch.setenv("CHOO_AUTH", "choo")
+        monkeypatch.setenv("RTT_AUTH", "rtt")
+        assert get_auth() == "choo"
 
     def test_config_file_fallback(self, tmp_path):
         config_dir = tmp_path / "choo"
         config_dir.mkdir(parents=True)
-        (config_dir / "auth").write_text("fileuser:filepass\n")
-        assert get_auth() == ("fileuser", "filepass")
+        (config_dir / "auth").write_text("fileuser\n")
+        assert get_auth() == "fileuser"
 
     def test_no_auth_returns_none(self):
         assert get_auth() is None

@@ -8,7 +8,6 @@ authors = [
   { name = "Tom Viner", email = "traintimes@viner.tv" },
 ]
 dependencies = [
-  "purl>=1.1",
   "requests>=2.31",
   "python-dotenv>=1",
   "pydantic>=2.7",
@@ -48,7 +47,7 @@ module-name = ["choo", "traintimes"]
 [tool.ruff]
 target-version = "py310"
 force-exclude = true
-exclude = [".venv", "docs/superpowers"]
+exclude = [".venv"]
 
 [tool.ruff.lint]
 select = [

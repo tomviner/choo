@@ -1,12 +1,4 @@
-"""Typed models for the RealTimeTrains Pull API.
-
-The models in this module are derived from the official API documentation:
-https://www.realtimetrains.co.uk/about/developer/pull/docs/
-
-They provide structure around both the request parameters we can supply to the
-API and the responses returned from the location line-up and service
-information endpoints.
-"""
+"""Validated board and service data for Choo and the Python SDK."""
 
 import datetime as _dt
 import re

@@ -404,14 +404,6 @@ def test_aware_sdk_time_keeps_instant(api, instant, expected):
     assert api.last_request.qs["timefrom"] == [expected.lower()]
 
 
-def test_legacy_cannot_encode_repeated_hour(monkeypatch, requests_mock):
-    monkeypatch.setenv("CHOO_AUTH", "test:test")
-    when = datetime.fromisoformat("2026-10-25T01:30:00+00:00")
-    with pytest.raises(ResponseError, match="clock"):
-        Location("PAD", when=when).get()
-    assert not requests_mock.called
-
-
 @pytest.mark.parametrize(
     "day,minutes", [("2026-03-29", "1379"), ("2026-10-25", "1439")]
 )
@@ -979,3 +971,57 @@ def test_no_boarding_length_when_unreliable_or_irrelevant(api, case):
     options = ["--arrivals"] if case == "arrived" else []
     assert "10 coaches" not in run_cli("HHY", "MOG", *options)
     assert "10 coaches" not in run_cli("board", "HHY", "MOG", *options)
+
+
+@pytest.mark.parametrize(
+    "route",
+    [
+        ["board", "HHY", "MOG", "--arrivals", "--html"],
+        ["--html", "HHY", "MOG", "--arrivals"],
+        ["next", "HHY", "MOG", "--html", "--arrivals"],
+    ],
+)
+def test_web_journeys(api, route):
+    api.get(
+        BASE + "gb-nr/location",
+        json=dict(
+            BOARD,
+            reasons=[
+                {"type": "DELAY", "shortText": "<script>alert(1)</script> & more"}
+            ],
+        ),
+    )
+    result = CliRunner().invoke(app, route)
+    assert result.exit_code == 0, result.output
+    assert not result.stderr
+    assert result.stdout.startswith("<!doctype html>")
+    assert 'href="https://www.nationalrail.co.uk/stations/HHY/"' in result.stdout
+    assert 'href="https://www.nationalrail.co.uk/stations/MOG/"' in result.stdout
+    assert "+3 min" in result.stdout and "color:" in result.stdout
+    assert "&lt;script&gt;" in result.stdout and "<script>" not in result.stdout
+    assert "refresh" not in result.stdout and "\x1b" not in result.stdout
+
+
+def test_html_service(api):
+    meta = dict(META, operator={"code": "GN", "name": "[link=bad]<b>test</b>[/link]"})
+    api.get(
+        BASE + "gb-nr/service",
+        json={
+            "service": dict(
+                ITEM, scheduleMetadata=meta, locations=[dict(ITEM, location=STOP)]
+            )
+        },
+    )
+    result = CliRunner().invoke(app, ["service", "A11111", "--html"])
+    assert result.exit_code == 0
+    assert 'href="https://www.nationalrail.co.uk/stations/MOG/"' in result.stdout
+    assert 'href="bad"' not in result.stdout and '&lt;b&gt;' in result.stdout
+    assert "Moorgate" in result.stdout and "08:07" in result.stdout
+
+
+def test_html_errors(api):
+    result = CliRunner().invoke(app, ["--json", "board", "PAD", "--html"])
+    assert result.exit_code == 2 and not api.called
+    api.get(BASE + "gb-nr/location", status_code=503)
+    result = CliRunner().invoke(app, ["board", "PAD", "--html"])
+    assert result.exit_code == 1 and not result.stdout and "503" in result.stderr

@@ -16,6 +16,7 @@ from traintimes.models import (
     ServiceLocationState,
     ServiceResponse,
 )
+from traintimes.sdk import station_url
 
 
 _MARKERS = "\u2776\u2777\u2778\u2779\u277a\u277b\u277c\u277d\u277e\u277f"
@@ -69,7 +70,7 @@ def _call(event: LocationEvent, arrivals: bool, reference, planned=False):
         missing = event.realtime_departure_no_report
         delay = event.realtime_gbtt_departure_lateness
         cancelled = event.departure_cancelled
-    # Legacy responses only carry a whole-call display state.
+    # A whole-call cancellation must not override direction-specific flags.
     if not (event.arrival_cancelled or event.departure_cancelled):
         cancelled = event.display_as in ("CANCELLED_CALL", "CANCELLED_PASS")
     if cancelled or planned:
@@ -88,7 +89,6 @@ def _call(event: LocationEvent, arrivals: bool, reference, planned=False):
 
 
 def _mode(service: LocationService | ServiceResponse) -> str:
-    # Legacy RTT identifies buses but does not distinguish replacements.
     label = {
         "REPLACEMENT_BUS": "Replacement bus",
         "SCHEDULED_BUS": "Scheduled bus",
@@ -321,6 +321,8 @@ def format_service(console: Console, response: ServiceResponse) -> None:
             arrival and departure and loc.arrival_cancelled != loc.departure_cancelled
         )
         line = Text(f"{name} ")
+        if url := station_url(loc.crs):
+            line.stylize(f"link {url}", 0, len(name.rstrip()))
         if loc.display_as == "PASS" or (
             loc.call_type == "OPERATIONAL_ONLY"
             and loc.display_as == "CALL"
@@ -355,3 +357,23 @@ def _progress(loc, arrivals):
         return " ◀ APPROACHING"
     actual = loc.realtime_arrival_actual if arrivals else loc.realtime_departure_actual
     return " ✓" if actual else ""
+
+
+def html_document(console: Console) -> str:
+    """A self-contained, script-free rendering of the same Rich output."""
+    from rich.terminal_theme import MONOKAI
+
+    return console.export_html(
+        theme=MONOKAI,
+        inline_styles=True,
+        code_format="""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Choo · Train times</title>
+<style>
+body {{background:#091f22;color:#f1f7ed;margin:1rem}}
+pre {{font:1rem/1.45 ui-monospace,monospace;overflow:auto;padding:.5rem}}
+a {{color:#8aebdc;text-underline-offset:.2em}}
+</style></head><body><pre><code>{code}</code></pre></body></html>""",
+    )

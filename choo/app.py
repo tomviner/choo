@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as _dt
 import json as _json
 import logging
+from io import StringIO
 from typing import Optional
 
 import typer
@@ -28,6 +29,7 @@ from choo.output import (
     format_next,
     format_notices,
     format_service,
+    html_document,
     stderr_console,
 )
 from choo.resolve import AmbiguousStation, StationNotFound, resolve_station
@@ -51,7 +53,7 @@ class _DefaultGroup(typer.core.TyperGroup):
             if ctx.params.get(key) is not None
         ]
         options.extend(
-            f"--{key}" for key in ("arrivals", "json") if ctx.params.get(key)
+            f"--{key}" for key in ("arrivals", "json", "html") if ctx.params.get(key)
         )
         return name, command, [*options, *rest]
 
@@ -118,6 +120,7 @@ Or replace PAD with your station code: https://www.nationalrail.co.uk/stations/P
 Wider disruption: https://www.nationalrail.co.uk/disruptions/
 
 For live times, run choo auth to save a Realtime Trains token.
+Save a board: choo board PAD --html > board.html
 For all options, run choo --help."""
     )
 
@@ -139,11 +142,11 @@ def version_callback(value: bool):
         raise typer.Exit()
 
 
-def _check_auth() -> str | tuple[str, str]:
+def _check_auth() -> str:
     auth = get_auth()
     if auth is None:
         stderr_console().print(
-            "Live times need a Realtime Trains token.\n"
+            "Live times need a Realtime Trains token. Check CHOO_AUTH and RTT_AUTH.\n"
             "Get one at https://api-portal.rtt.io/ and copy it from Token Details.\n"
             "Run [bold]choo auth[/] and paste it at the hidden prompt.\n"
             "Run choo help for examples without signing in."
@@ -226,13 +229,21 @@ def _station_label(crs: str) -> Text:
     return label
 
 
+def _web_console(json, html):
+    if json and html:
+        raise typer.BadParameter("Choose either --json or --html.")
+    if html:
+        return Console(file=StringIO(), record=True, width=116, markup=False)
+    return None
+
+
 def _print_interpretation(
+    con: Console,
     from_name: str,
     to_name: str | None = None,
     when: _dt.date | _dt.datetime | None = None,
     arrivals: bool = False,
 ) -> None:
-    con = stderr_console()
     parts = Text("Arrivals:  " if arrivals else "  ")
     parts.append_text(_station_label(from_name))
     if to_name:
@@ -248,6 +259,7 @@ def _print_interpretation(
 
 
 def _lookup(
+    err: Console,
     from_crs: str,
     to_crs: str | None,
     at: str | None,
@@ -255,15 +267,7 @@ def _lookup(
     arrivals: bool,
 ) -> LocationResponse:
     when = _build_when(at, on)
-    if arrivals and to_crs and isinstance(get_auth(), tuple):
-        stderr_console().print(
-            Text(
-                f"Legacy RTT: arrivals at {from_crs}, not {to_crs}.\n"
-                f"For all arrivals there, use choo board {to_crs} --arrivals.",
-                style="yellow",
-            )
-        )
-    _print_interpretation(from_crs, to_crs, when, arrivals)
+    _print_interpretation(err, from_crs, to_crs, when, arrivals)
 
     try:
         response = Location(from_crs, to_crs, when=when, arrivals=arrivals).get()
@@ -275,7 +279,6 @@ def _lookup(
         return response
 
     tomorrow = _dt.datetime.now(GB_TIME).date() + _dt.timedelta(days=1)
-    err = stderr_console()
     try:
         following = Location(from_crs, to_crs, when=tomorrow, arrivals=arrivals).get()
     except ResponseError as exc:
@@ -290,7 +293,7 @@ def _lookup(
         return response
     format_notices(err, response)
     err.print("No trains in that window. Showing tomorrow.")
-    _print_interpretation(from_crs, to_crs, tomorrow, arrivals)
+    _print_interpretation(err, from_crs, to_crs, tomorrow, arrivals)
     return following
 
 
@@ -302,20 +305,23 @@ def _run_next(
     count: int | None = None,
     arrivals: bool = False,
     json: bool = False,
+    html: bool = False,
 ) -> None:
     if count is None:
         count = get_default_count()
     _check_auth()
     from_crs = _resolve_or_exit(from_station)
     to_crs = _resolve_or_exit(to_station)
-    response = _lookup(from_crs, to_crs, at, on, arrivals)
+    web = _web_console(json, html)
+    response = _lookup(web or stderr_console(), from_crs, to_crs, at, on, arrivals)
     response.services = response.services[:count]
 
     if json:
         typer.echo(_json.dumps(response.model_dump(by_alias=True), default=str))
     else:
-        console = Console()
-        format_next(console, response, to_station=to_crs, arrivals=arrivals)
+        format_next(web or Console(), response, to_station=to_crs, arrivals=arrivals)
+        if web:
+            typer.echo(html_document(web))
 
 
 @app.callback(invoke_without_command=True)
@@ -332,6 +338,7 @@ def main(
         help="Show arrivals at TO, or at the board station if no TO.",
     ),
     json: bool = typer.Option(False, "--json", help="Output JSON"),
+    html: bool = typer.Option(False, "--html", help="Output a standalone HTML page"),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Show debug logging"),
     version: bool = typer.Option(
         False,
@@ -357,6 +364,7 @@ def main(
             count=count,
             arrivals=arrivals,
             json=json,
+            html=html,
         )
     else:
         stderr_console().print(
@@ -381,6 +389,7 @@ def choo_choo_cmd(
         help="Show arrivals at TO, or at the board station if no TO.",
     ),
     json: bool = typer.Option(False, "--json", help="Output JSON"),
+    html: bool = typer.Option(False, "--html", help="Output a standalone HTML page"),
 ):
     """Reverse commute — next trains from work to home."""
     _check_auth()
@@ -394,6 +403,7 @@ def choo_choo_cmd(
             count=count,
             arrivals=arrivals,
             json=json,
+            html=html,
         )
     else:
         stderr_console().print(
@@ -421,6 +431,7 @@ def next_cmd(
         help="Show arrivals at TO, or at the board station if no TO.",
     ),
     json: bool = typer.Option(False, "--json", help="Output JSON"),
+    html: bool = typer.Option(False, "--html", help="Output a standalone HTML page"),
 ):
     """Show next trains between two stations."""
     if from_station is None or to_station is None:
@@ -443,6 +454,7 @@ def next_cmd(
         count=count,
         arrivals=arrivals,
         json=json,
+        html=html,
     )
 
 
@@ -458,6 +470,7 @@ def board_cmd(
         help="Show arrivals at TO, or at the board station if no TO.",
     ),
     json: bool = typer.Option(False, "--json", help="Output JSON"),
+    html: bool = typer.Option(False, "--html", help="Output a standalone HTML page"),
 ):
     """Show departure board for a station."""
     _check_auth()
@@ -473,13 +486,15 @@ def board_cmd(
             raise typer.Exit(code=1)
     from_crs = _resolve_or_exit(from_station)
     to_crs = _resolve_or_exit(to_station) if to_station else None
-    response = _lookup(from_crs, to_crs, at, on, arrivals)
+    web = _web_console(json, html)
+    response = _lookup(web or stderr_console(), from_crs, to_crs, at, on, arrivals)
 
     if json:
         typer.echo(_json.dumps(response.model_dump(by_alias=True), default=str))
     else:
-        console = Console()
-        format_board(console, response, arrivals=arrivals)
+        format_board(web or Console(), response, arrivals=arrivals)
+        if web:
+            typer.echo(html_document(web))
 
 
 @app.command()
@@ -489,6 +504,7 @@ def service(
         None, "--on", "-d", help="Train start date, not boarding date (default: today)"
     ),
     use_json: bool = typer.Option(False, "--json", help="JSON output"),
+    html: bool = typer.Option(False, "--html", help="Output a standalone HTML page"),
 ):
     """Full calling pattern for a service."""
     _check_auth()
@@ -500,6 +516,7 @@ def service(
         else:
             date = when
 
+    web = _web_console(use_json, html)
     err = stderr_console()
     try:
         request = Service(uid.upper(), date)
@@ -513,13 +530,16 @@ def service(
         err.print(Text(f"✗ API error: {e.message}", style="bold red"))
         raise typer.Exit(1)
 
-    err.print(f"  {uid} — {response.atoc_name} — {response.run_date:%d %b %Y}")
+    (web or err).print(
+        Text(f"  {uid} — {response.atoc_name} — {response.run_date:%d %b %Y}")
+    )
 
     if use_json:
         print(_json.dumps(response.model_dump(by_alias=True), default=str, indent=2))
     else:
-        console = Console()
-        format_service(console, response)
+        format_service(web or Console(), response)
+        if web:
+            typer.echo(html_document(web))
 
 
 # ── Config command ─────────────────────────────────────────────────

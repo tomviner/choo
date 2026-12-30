@@ -106,15 +106,14 @@ def config_list() -> dict[str, str]:
 # Convenience functions used by the rest of the app
 
 
-def get_auth() -> str | tuple[str, str] | None:
-    """Read an NG refresh token or legacy Basic credentials."""
+def get_auth() -> str | None:
+    """Read a private refresh token from the environment or configuration."""
     value = os.environ.get("CHOO_AUTH") or os.environ.get("RTT_AUTH")
     path = _config_dir() / "auth"
     if not value and path.exists():
         value = path.read_text().strip()
-    if value and ":" in value:
-        user, password = value.split(":", 1)
-        return user, password
+    if value and (":" in value or any(c.isspace() for c in value)):
+        return None
     return value or None
 
 

@@ -16,47 +16,35 @@ from traintimes.sdk import ResponseError
 
 runner = CliRunner()
 
-SAMPLE_LOCATION_JSON = {
-    "location": {"name": "Highbury & Islington", "crs": "HIB", "tiploc": "HAGGERS"},
-    "filter": None,
-    "services": [
-        {
-            "locationDetail": {
-                "realtimeActivated": True,
-                "tiploc": "HAGGERS",
-                "crs": "HIB",
-                "description": "Highbury & Islington",
-                "gbttBookedDeparture": "1430",
-                "realtimeDeparture": "1431",
-                "realtimeGbttDepartureLateness": 1,
-                "platform": "2",
-                "displayAs": "CALL",
-                "origin": [
-                    {"tiploc": "HIGHBYA", "description": "Highbury & Islington"}
-                ],
-                "destination": [{"tiploc": "MOORGAT", "description": "Moorgate"}],
-            },
-            "serviceUid": "W12345",
-            "runDate": "2026-03-14",
-            "trainIdentity": "9X00",
-            "runningIdentity": "9X00",
-            "atocCode": "LO",
-            "atocName": "London Overground",
-            "serviceType": "train",
-            "isPassenger": True,
-            "origin": [{"tiploc": "HIGHBYA", "description": "Highbury & Islington"}],
-            "destination": [{"tiploc": "MOORGAT", "description": "Moorgate"}],
-            "countdownMinutes": 5,
-        }
-    ],
+TOKEN_URL = "https://data.rtt.io/api/get_access_token"
+LOCATION_URL = "https://data.rtt.io/gb-nr/location"
+SERVICE_URL = "https://data.rtt.io/gb-nr/service"
+START = {"description": "High Barnet", "shortCodes": ["HIT"]}
+END = {"description": "Moorgate", "shortCodes": ["MOG"]}
+META = {
+    "identity": "W12345",
+    "departureDate": "2026-03-14",
+    "modeType": "TRAIN",
+    "operator": {"code": "NT", "name": "Northern"},
+    "inPassengerService": True,
 }
+DEP = {"scheduleAdvertised": "2026-03-14T14:30:00"}
+ARR = {"scheduleAdvertised": "2026-03-14T14:49:00"}
+ITEM = {
+    "scheduleMetadata": META,
+    "temporalData": {"departure": DEP, "arrival": ARR, "displayAs": "CALL"},
+    "origin": [{"location": START, "temporalData": DEP}],
+    "destination": [{"location": END, "temporalData": ARR}],
+}
+SAMPLE_LOCATION_JSON = {"query": {"location": START}, "services": [ITEM]}
 
 
 @pytest.fixture
 def mock_location(monkeypatch):
-    monkeypatch.setenv("CHOO_AUTH", "test:test")
+    monkeypatch.setenv("CHOO_AUTH", "token")
     with rm.Mocker() as m:
-        m.get(rm.ANY, json=SAMPLE_LOCATION_JSON)
+        m.get(TOKEN_URL, json={"token": "access"})
+        m.get(LOCATION_URL, json=SAMPLE_LOCATION_JSON)
         yield m
 
 
@@ -81,7 +69,7 @@ def test_next_defaults_to_aliases(mock_location, monkeypatch):
 
 def test_next_no_args_no_aliases(monkeypatch, tmp_path):
     """next without args or aliases gives helpful error."""
-    monkeypatch.setenv("CHOO_AUTH", "test:test")
+    monkeypatch.setenv("CHOO_AUTH", "token")
     monkeypatch.setattr("choo.config._config_dir", lambda: tmp_path / "choo")
     result = runner.invoke(app, ["next"])
     assert result.exit_code == 1
@@ -135,50 +123,24 @@ def test_verbose_flag(mock_location):
     assert result.exit_code == 0
 
 
-SAMPLE_SERVICE_JSON = {
-    "serviceUid": "A12345",
-    "runDate": "2026-03-14",
-    "serviceType": "train",
-    "isPassenger": True,
-    "trainIdentity": "1A23",
-    "atocCode": "NT",
-    "atocName": "Northern",
-    "performanceMonitored": True,
-    "origin": [{"tiploc": "ORIGIN", "description": "High Barnet"}],
-    "destination": [{"tiploc": "DEST", "description": "Moorgate"}],
-    "locations": [
-        {
-            "realtimeActivated": True,
-            "tiploc": "ORIGIN",
-            "description": "High Barnet",
-            "gbttBookedDeparture": "1820",
-            "realtimeDeparture": "1820",
-            "displayAs": "ORIGIN",
-            "origin": [],
-            "destination": [],
-        },
-        {
-            "realtimeActivated": True,
-            "tiploc": "DEST",
-            "description": "Moorgate",
-            "gbttBookedArrival": "1849",
-            "realtimeArrival": "1849",
-            "displayAs": "DESTINATION",
-            "origin": [],
-            "destination": [],
-        },
-    ],
-    "realtimeActivated": True,
-}
+def sample_service(day):
+    return {
+        "service": dict(
+            ITEM,
+            scheduleMetadata=dict(META, identity="A12345", departureDate=day),
+            locations=[dict(ITEM, location=START), dict(ITEM, location=END)],
+        )
+    }
 
 
 @pytest.fixture
 def mock_service(monkeypatch):
-    monkeypatch.setenv("CHOO_AUTH", "test:test")
+    monkeypatch.setenv("CHOO_AUTH", "token")
     with freeze_time("2026-03-14"), rm.Mocker() as m:
+        m.get(TOKEN_URL, json={"token": "access"})
         m.get(
-            "https://api.rtt.io/api/v1/json/service/A12345/2026/03/14",
-            json=SAMPLE_SERVICE_JSON,
+            SERVICE_URL + "?identity=A12345&departureDate=2026-03-14",
+            json=sample_service("2026-03-14"),
         )
         yield m
 
@@ -260,7 +222,7 @@ class TestResolveOrExit:
     """Tests for _resolve_or_exit (station not found / ambiguous)."""
 
     def test_station_not_found(self, monkeypatch):
-        monkeypatch.setenv("CHOO_AUTH", "test:test")
+        monkeypatch.setenv("CHOO_AUTH", "token")
         result = runner.invoke(app, ["next", "xyzzyspoon", "MOG"])
         assert result.exit_code == 1
         assert "not found" in result.output.lower()
@@ -269,7 +231,7 @@ class TestResolveOrExit:
         """Line 60->64: station not found with empty suggestions."""
         from choo.resolve import StationNotFound
 
-        monkeypatch.setenv("CHOO_AUTH", "test:test")
+        monkeypatch.setenv("CHOO_AUTH", "token")
         monkeypatch.setattr(
             "choo.app.resolve_station",
             lambda s: (_ for _ in ()).throw(StationNotFound(s, [])),
@@ -283,7 +245,7 @@ class TestResolveOrExit:
         """Lines 60-63: station not found but with suggestions shown."""
         from choo.resolve import StationNotFound
 
-        monkeypatch.setenv("CHOO_AUTH", "test:test")
+        monkeypatch.setenv("CHOO_AUTH", "token")
         monkeypatch.setattr(
             "choo.app.resolve_station",
             lambda s: (_ for _ in ()).throw(
@@ -296,7 +258,7 @@ class TestResolveOrExit:
         assert "PAD" in result.output
 
     def test_ambiguous_station(self, monkeypatch):
-        monkeypatch.setenv("CHOO_AUTH", "test:test")
+        monkeypatch.setenv("CHOO_AUTH", "token")
         result = runner.invoke(app, ["next", "Birmingham", "MOG"])
         assert result.exit_code == 1
         assert "ambiguous" in result.output.lower() or "Did you mean" in result.output
@@ -367,7 +329,7 @@ class TestPrintInterpretation:
 
 class TestNextApiError:
     def test_api_error_next(self, monkeypatch):
-        monkeypatch.setenv("CHOO_AUTH", "test:test")
+        monkeypatch.setenv("CHOO_AUTH", "token")
         with patch("choo.app.Location") as mock_loc:
             mock_loc.return_value.get.side_effect = ResponseError("server error")
             result = runner.invoke(app, ["next", "HIB", "MOG"])
@@ -375,7 +337,7 @@ class TestNextApiError:
         assert "API error" in result.output
 
     def test_api_error_board(self, monkeypatch):
-        monkeypatch.setenv("CHOO_AUTH", "test:test")
+        monkeypatch.setenv("CHOO_AUTH", "token")
         with patch("choo.app.Location") as mock_loc:
             mock_loc.return_value.get.side_effect = ResponseError("server error")
             result = runner.invoke(app, ["board", "HIB"])
@@ -383,15 +345,16 @@ class TestNextApiError:
         assert "API error" in result.output
 
     def test_board_no_args_with_alias(self, monkeypatch):
-        monkeypatch.setenv("CHOO_AUTH", "test:test")
+        monkeypatch.setenv("CHOO_AUTH", "token")
         monkeypatch.setenv("CHOO_ALIAS_HOME", "HIB")
         with rm.Mocker() as m:
-            m.get(rm.ANY, json=SAMPLE_LOCATION_JSON)
+            m.get(TOKEN_URL, json={"token": "access"})
+            m.get(LOCATION_URL, json=SAMPLE_LOCATION_JSON)
             result = runner.invoke(app, ["board"])
         assert result.exit_code == 0
 
     def test_board_no_args_no_alias(self, monkeypatch, tmp_path):
-        monkeypatch.setenv("CHOO_AUTH", "test:test")
+        monkeypatch.setenv("CHOO_AUTH", "token")
         monkeypatch.setattr("choo.config._config_dir", lambda: tmp_path / "choo")
         result = runner.invoke(app, ["board"])
         assert result.exit_code == 1
@@ -406,7 +369,7 @@ class TestArrivals:
 
 class TestBoardTomorrowFallback:
     def test_board_shows_tomorrow(self, monkeypatch):
-        monkeypatch.setenv("CHOO_AUTH", "test:test")
+        monkeypatch.setenv("CHOO_AUTH", "token")
         call_count = {"n": 0}
 
         def route_response(request, context):
@@ -416,13 +379,14 @@ class TestBoardTomorrowFallback:
             return SAMPLE_LOCATION_JSON
 
         with rm.Mocker() as m:
-            m.get(rm.ANY, json=route_response)
+            m.get(TOKEN_URL, json={"token": "access"})
+            m.get(LOCATION_URL, json=route_response)
             result = runner.invoke(app, ["board", "HIB"])
         assert result.exit_code == 0
         assert "No trains in that window" in result.output
 
     def test_board_tomorrow_api_error(self, monkeypatch):
-        monkeypatch.setenv("CHOO_AUTH", "test:test")
+        monkeypatch.setenv("CHOO_AUTH", "token")
         call_count = {"n": 0}
 
         def route_response(request, context):
@@ -434,7 +398,8 @@ class TestBoardTomorrowFallback:
             return {"error": "fail"}
 
         with rm.Mocker() as m:
-            m.get(rm.ANY, json=route_response)
+            m.get(TOKEN_URL, json={"token": "access"})
+            m.get(LOCATION_URL, json=route_response)
             result = runner.invoke(app, ["board", "HIB"])
         assert result.exit_code == 0
 
@@ -442,11 +407,12 @@ class TestBoardTomorrowFallback:
 class TestChooChoo:
     def test_choo_choo_reverses_route(self, monkeypatch):
         """choo choo = next work home (reverse commute)."""
-        monkeypatch.setenv("CHOO_AUTH", "test:test")
+        monkeypatch.setenv("CHOO_AUTH", "token")
         monkeypatch.setenv("CHOO_ALIAS_HOME", "HIB")
         monkeypatch.setenv("CHOO_ALIAS_WORK", "MOG")
         with rm.Mocker() as m:
-            m.get(rm.ANY, json=SAMPLE_LOCATION_JSON)
+            m.get(TOKEN_URL, json={"token": "access"})
+            m.get(LOCATION_URL, json=SAMPLE_LOCATION_JSON)
             result = runner.invoke(app, ["choo"])
         assert result.exit_code == 0
         # Should resolve work→home (MOG→HIB)
@@ -454,16 +420,17 @@ class TestChooChoo:
 
     def test_choo_choo_board(self, monkeypatch):
         """choo choo board = board for work station going home."""
-        monkeypatch.setenv("CHOO_AUTH", "test:test")
+        monkeypatch.setenv("CHOO_AUTH", "token")
         monkeypatch.setenv("CHOO_ALIAS_HOME", "HIB")
         monkeypatch.setenv("CHOO_ALIAS_WORK", "MOG")
         with rm.Mocker() as m:
-            m.get(rm.ANY, json=SAMPLE_LOCATION_JSON)
+            m.get(TOKEN_URL, json={"token": "access"})
+            m.get(LOCATION_URL, json=SAMPLE_LOCATION_JSON)
             result = runner.invoke(app, ["choo", "board"])
         assert result.exit_code == 0
 
     def test_choo_choo_no_aliases(self, monkeypatch, tmp_path):
-        monkeypatch.setenv("CHOO_AUTH", "test:test")
+        monkeypatch.setenv("CHOO_AUTH", "token")
         monkeypatch.setattr("choo.config._config_dir", lambda: tmp_path / "choo")
         result = runner.invoke(app, ["choo"])
         assert result.exit_code == 1
@@ -472,16 +439,17 @@ class TestChooChoo:
 
 class TestDefaultCommand:
     def test_default_with_aliases(self, monkeypatch, tmp_path):
-        monkeypatch.setenv("CHOO_AUTH", "test:test")
+        monkeypatch.setenv("CHOO_AUTH", "token")
         monkeypatch.setenv("CHOO_ALIAS_HOME", "HIB")
         monkeypatch.setenv("CHOO_ALIAS_WORK", "MOG")
         with rm.Mocker() as m:
-            m.get(rm.ANY, json=SAMPLE_LOCATION_JSON)
+            m.get(TOKEN_URL, json={"token": "access"})
+            m.get(LOCATION_URL, json=SAMPLE_LOCATION_JSON)
             result = runner.invoke(app, [])
         assert result.exit_code == 0
 
     def test_default_without_aliases(self, monkeypatch, tmp_path):
-        monkeypatch.setenv("CHOO_AUTH", "test:test")
+        monkeypatch.setenv("CHOO_AUTH", "token")
         monkeypatch.setattr("choo.config._config_dir", lambda: tmp_path / "choo")
         result = runner.invoke(app, [])
         assert result.exit_code == 1
@@ -489,11 +457,12 @@ class TestDefaultCommand:
 
     def test_unknown_subcommand_routes_to_next(self, monkeypatch):
         """choo home work routes to choo next home work."""
-        monkeypatch.setenv("CHOO_AUTH", "test:test")
+        monkeypatch.setenv("CHOO_AUTH", "token")
         monkeypatch.setenv("CHOO_ALIAS_HOME", "HIB")
         monkeypatch.setenv("CHOO_ALIAS_WORK", "MOG")
         with rm.Mocker() as m:
-            m.get(rm.ANY, json=SAMPLE_LOCATION_JSON)
+            m.get(TOKEN_URL, json={"token": "access"})
+            m.get(LOCATION_URL, json=SAMPLE_LOCATION_JSON)
             result = runner.invoke(app, ["home", "work"])
         assert result.exit_code == 0
 
@@ -505,16 +474,13 @@ class TestDefaultCommand:
         assert result.exit_code == 1
 
 
-EMPTY_LOCATION_JSON = {
-    "location": {"name": "Highbury & Islington", "crs": "HIB"},
-    "services": None,
-}
+EMPTY_LOCATION_JSON = {"query": {"location": START}, "services": []}
 
 
 class TestTomorrowFallback:
     def test_shows_tomorrow_trains(self, monkeypatch):
         """No trains today → shows tomorrow's trains."""
-        monkeypatch.setenv("CHOO_AUTH", "test:test")
+        monkeypatch.setenv("CHOO_AUTH", "token")
         call_count = {"n": 0}
 
         def route_response(request, context):
@@ -524,7 +490,8 @@ class TestTomorrowFallback:
             return SAMPLE_LOCATION_JSON
 
         with rm.Mocker() as m:
-            m.get(rm.ANY, json=route_response)
+            m.get(TOKEN_URL, json={"token": "access"})
+            m.get(LOCATION_URL, json=route_response)
             result = runner.invoke(app, ["next", "HIB", "MOG"])
         assert result.exit_code == 0
         assert "No trains in that window" in result.output
@@ -532,7 +499,7 @@ class TestTomorrowFallback:
 
     def test_tomorrow_api_error(self, monkeypatch):
         """No trains today, tomorrow API fails → just 'No trains found'."""
-        monkeypatch.setenv("CHOO_AUTH", "test:test")
+        monkeypatch.setenv("CHOO_AUTH", "token")
         call_count = {"n": 0}
 
         def route_response(request, context):
@@ -544,25 +511,28 @@ class TestTomorrowFallback:
             return {"error": "fail"}
 
         with rm.Mocker() as m:
-            m.get(rm.ANY, json=route_response)
+            m.get(TOKEN_URL, json={"token": "access"})
+            m.get(LOCATION_URL, json=route_response)
             result = runner.invoke(app, ["next", "HIB", "MOG"])
         assert result.exit_code == 0
         assert "No trains found" in result.output
 
     def test_tomorrow_also_empty(self, monkeypatch):
         """No trains today or tomorrow → just 'No trains found'."""
-        monkeypatch.setenv("CHOO_AUTH", "test:test")
+        monkeypatch.setenv("CHOO_AUTH", "token")
         with rm.Mocker() as m:
-            m.get(rm.ANY, json=EMPTY_LOCATION_JSON)
+            m.get(TOKEN_URL, json={"token": "access"})
+            m.get(LOCATION_URL, json=EMPTY_LOCATION_JSON)
             result = runner.invoke(app, ["next", "HIB", "MOG"])
         assert result.exit_code == 0
         assert "No trains found" in result.output
 
     def test_no_fallback_when_date_specified(self, monkeypatch):
         """With --on, don't try tomorrow."""
-        monkeypatch.setenv("CHOO_AUTH", "test:test")
+        monkeypatch.setenv("CHOO_AUTH", "token")
         with rm.Mocker() as m:
-            m.get(rm.ANY, json=EMPTY_LOCATION_JSON)
+            m.get(TOKEN_URL, json={"token": "access"})
+            m.get(LOCATION_URL, json=EMPTY_LOCATION_JSON)
             result = runner.invoke(app, ["next", "HIB", "MOG", "--on", "today"])
         assert result.exit_code == 0
         assert "No trains found" in result.output
@@ -571,11 +541,12 @@ class TestTomorrowFallback:
 
 class TestServiceCommandExtended:
     def test_service_with_on_date(self, monkeypatch):
-        monkeypatch.setenv("CHOO_AUTH", "test:test")
+        monkeypatch.setenv("CHOO_AUTH", "token")
         with freeze_time("2026-03-14"), rm.Mocker() as m:
+            m.get(TOKEN_URL, json={"token": "access"})
             m.get(
-                "https://api.rtt.io/api/v1/json/service/A12345/2026/03/15",
-                json={**SAMPLE_SERVICE_JSON, "runDate": "2026-03-15"},
+                SERVICE_URL + "?identity=A12345&departureDate=2026-03-15",
+                json=sample_service("2026-03-15"),
             )
             result = runner.invoke(app, ["service", "A12345", "--on", "2026-03-15"])
         assert result.exit_code == 0, result.output
@@ -585,22 +556,23 @@ class TestServiceCommandExtended:
         """Lines 237-238: service --on where _build_when returns datetime."""
         import choo.app as app_module
 
-        monkeypatch.setenv("CHOO_AUTH", "test:test")
+        monkeypatch.setenv("CHOO_AUTH", "token")
         monkeypatch.setattr(
             app_module,
             "_build_when",
             lambda at, on: dt.datetime(2026, 3, 15, 10, 0),
         )
         with rm.Mocker() as m:
+            m.get(TOKEN_URL, json={"token": "access"})
             m.get(
-                "https://api.rtt.io/api/v1/json/service/A12345/2026/03/15",
-                json={**SAMPLE_SERVICE_JSON, "runDate": "2026-03-15"},
+                SERVICE_URL + "?identity=A12345&departureDate=2026-03-15",
+                json=sample_service("2026-03-15"),
             )
             result = runner.invoke(app, ["service", "A12345", "--on", "ignored"])
         assert result.exit_code == 0, result.output
 
     def test_service_api_error(self, monkeypatch):
-        monkeypatch.setenv("CHOO_AUTH", "test:test")
+        monkeypatch.setenv("CHOO_AUTH", "token")
         with freeze_time("2026-03-14"), patch("choo.app.Service") as mock_svc:
             mock_svc.return_value.get.side_effect = ResponseError("not found")
             result = runner.invoke(app, ["service", "A12345"])
@@ -660,9 +632,9 @@ def test_named_commute(mock_location):
     for key, name in (("home", "Highbury & Islington"), ("work", "Moorgate")):
         assert runner.invoke(app, ["config", "alias." + key, name]).exit_code == 0
     assert runner.invoke(app, []).exit_code == 0
-    assert mock_location.last_request.url.endswith("/HHY/to/MOG")
+    assert mock_location.last_request.qs == {"code": ["hhy"], "filterto": ["mog"]}
     assert runner.invoke(app, ["choo"]).exit_code == 0
-    assert mock_location.last_request.url.endswith("/MOG/to/HHY")
+    assert mock_location.last_request.qs == {"code": ["mog"], "filterto": ["hhy"]}
 
 
 def test_journey_help_works_offline_without_credentials(requests_mock):
@@ -709,7 +681,7 @@ def test_station_links_on_arrival_heading(mock_location, monkeypatch):
     monkeypatch.setattr("choo.app.stderr_console", lambda: con)
     result = runner.invoke(app, ["board", "PAD", "RDG", "--arrivals", "--json"])
     assert result.exit_code == 0
-    assert len(mock_location.request_history) == 1
+    assert len(mock_location.request_history) == 2
     assert "https://www.nationalrail.co.uk/stations/PAD/" in out.getvalue()
     assert "https://www.nationalrail.co.uk/stations/RDG/" in out.getvalue()
     assert "nationalrail" not in result.stdout
@@ -745,8 +717,8 @@ def test_options_before_service(mock_service):
 
 
 @pytest.mark.parametrize("route", [["board", "PAD"], ["service", "A12345"]])
-def test_legacy_outage_has_no_traceback(route, monkeypatch, requests_mock):
-    monkeypatch.setenv("CHOO_AUTH", "test:test")
+def test_outage_has_no_traceback(route, monkeypatch, requests_mock):
+    monkeypatch.setenv("CHOO_AUTH", "token")
     requests_mock.get(rm.ANY, text="<html>private upstream detail</html>")
     result = runner.invoke(app, route)
     assert result.exit_code == 1
@@ -755,25 +727,8 @@ def test_legacy_outage_has_no_traceback(route, monkeypatch, requests_mock):
     assert "Traceback" not in result.output
 
 
-def test_legacy_error_message_is_literal(monkeypatch, requests_mock):
-    monkeypatch.setenv("CHOO_AUTH", "test:test")
-    requests_mock.get(rm.ANY, json={"error": "[red]closed[/red]"}, status_code=503)
-    result = runner.invoke(app, ["board", "PAD"])
-    assert result.exit_code == 1
-    assert "[red]closed[/red]" in result.stderr
-
-
 @pytest.mark.parametrize("command", ["board", "next"])
-def test_legacy_filtered_arrivals_warn_about_anchor(mock_location, command):
+def test_filtered_arrivals(mock_location, command):
     result = runner.invoke(app, [command, "HIB", "WAE", "--arrivals", "--json"])
     assert result.exit_code == 0
-    assert "arrivals at HIB, not WAE" in result.stderr
-    assert "choo board WAE --arrivals" in result.stderr
-    assert "/search/HIB/to/WAE/arrivals" in mock_location.last_request.url
-    assert json.loads(result.stdout)["location"]["crs"] == "HIB"
-
-
-def test_single_station_arrivals_need_no_warning(mock_location):
-    result = runner.invoke(app, ["board", "HIB", "--arrivals"])
-    assert result.exit_code == 0
-    assert "Legacy RTT" not in result.stderr
+    assert mock_location.last_request.qs == {"code": ["wae"], "filterfrom": ["hib"]}
