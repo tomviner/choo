@@ -8,6 +8,7 @@ import logging
 from typing import Optional
 
 import typer
+from pydantic import ValidationError
 from rich.console import Console
 
 from choo import __version__
@@ -234,7 +235,7 @@ def main(
     at: Optional[str] = typer.Option(None, "--at", "-t", help="Time HH:MM"),
     on: Optional[str] = typer.Option(None, "--on", "-d", help="Date"),
     count: Optional[int] = typer.Option(
-        None, "--count", "-n", help="Number of results"
+        None, "--count", "-n", min=1, help="Number of results"
     ),
     arrivals: bool = typer.Option(
         False,
@@ -282,7 +283,7 @@ def choo_choo_cmd(
     at: Optional[str] = typer.Option(None, "--at", "-t", help="Time HH:MM"),
     on: Optional[str] = typer.Option(None, "--on", "-d", help="Date"),
     count: Optional[int] = typer.Option(
-        None, "--count", "-n", help="Number of results"
+        None, "--count", "-n", min=1, help="Number of results"
     ),
     arrivals: bool = typer.Option(
         False,
@@ -322,7 +323,7 @@ def next_cmd(
         None, "--on", "-d", help="Date (today/tomorrow/day name/ISO)"
     ),
     count: Optional[int] = typer.Option(
-        None, "--count", "-n", help="Number of results"
+        None, "--count", "-n", min=1, help="Number of results"
     ),
     arrivals: bool = typer.Option(
         False,
@@ -429,7 +430,13 @@ def service(
 
     err = stderr_console()
     try:
-        response = Service(uid, date).get()
+        request = Service(uid.upper(), date)
+    except ValidationError:
+        raise typer.BadParameter(
+            "Use a service UID from the board, e.g. G54821.", param_hint="UID"
+        ) from None
+    try:
+        response = request.get()
     except ResponseError as e:
         err.print(f"[bold red]✗ API error: {e.message}[/]")
         raise typer.Exit(1)
@@ -485,6 +492,12 @@ def config_cmd(
         return
 
     # Set
+    if key == "next.count":
+        try:
+            if int(value) < 1:
+                raise ValueError
+        except ValueError:
+            raise typer.BadParameter("next.count must be a positive integer.") from None
     err = stderr_console()
     try:
         if key.startswith("alias.") and len(value) != 3:

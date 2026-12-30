@@ -303,3 +303,31 @@ def test_empty_window_falls_back_but_invalid_payload_does_not(api):
     api.get(BASE + "gb-nr/service", status_code=204)
     with pytest.raises(ResponseError, match="HTTP 204"):
         Service("A11111", date.today()).get()
+
+
+def test_bad_uid_is_usage_error_without_exchange(api):
+    result = CliRunner().invoke(app, ["service", "123", "--json"])
+    assert result.exit_code == 2
+    assert "G54821" in result.stderr
+    assert not result.stdout and not api.called
+
+
+def test_lowercase_service_uid(api):
+    api.get(BASE + "gb-nr/service", json={"service": dict(ITEM, locations=[])})
+    assert json.loads(run_cli("service", "a11111", "--json"))["serviceUid"] == "A11111"
+    assert "identity=A11111" in api.last_request.url
+
+
+@pytest.mark.parametrize("args", [[], ["choo"], ["next", "HHY", "MOG"], ["HHY", "MOG"]])
+@pytest.mark.parametrize("count", ["0", "-1"])
+def test_nonpositive_counts_do_not_query(api, args, count):
+    result = CliRunner().invoke(app, [*args, "-n", count])
+    assert result.exit_code == 2
+    assert not api.called
+
+
+def test_bad_default_count_does_not_replace_saved_value(api):
+    run_cli("config", "next.count", "3")
+    result = CliRunner().invoke(app, ["config", "next.count", "0"])
+    assert result.exit_code == 2
+    assert run_cli("config", "next.count").strip() == "3"

@@ -142,5 +142,7 @@ class TestGetDefaultCount:
         assert get_default_count() == 10
 
     def test_invalid_value_returns_default(self):
+        config_set("next.count", "-2")
+        assert get_default_count() == 5
         config_set("next.count", "abc")
         assert get_default_count() == 5

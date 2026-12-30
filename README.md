@@ -71,6 +71,7 @@ A date without a time starts at midnight and searches the day.
 - **Cancelled** refers to this call, not necessarily the whole train. A
   service can arrive but not depart, or start here instead. Use `choo service UID`
   to see the affected legs. Reasons appear when supplied by RTT.
+  Service UIDs are case-insensitive (for example, `G54821` or `g54821`).
 
 With the portal API, `--json` includes `systemStatus` and `reasons`. Check
 `arrivalCancelled` and `departureCancelled` separately. For example,
@@ -142,7 +143,7 @@ Refresh the 2,610 bundled stations from GitHub. A failed or incomplete download 
 |------|-------|-------------|
 | `--at` | `-t` | Time filter (`HH:MM`) |
 | `--on` | `-d` | Date filter (`today`, `tomorrow`, day name, or `YYYY-MM-DD`) |
-| `--count` | `-n` | Number of results (default: 5, configurable via `next.count`) |
+| `--count` | `-n` | Positive number of results (default: 5, configurable via `next.count`) |
 | `--arrivals` | | Arrivals at TO if given, otherwise at the board station (RTT NG) |
 | `--json` | | Output JSON for scripting |
 | `--verbose` | `-v` | Enable debug logging |
@@ -164,7 +165,7 @@ Stations can be specified as:
 | `alias.home` | `HHY` or `"Highbury & Islington"` | Station alias |
 | `alias.work` | `MOG` or `"Moorgate"` | Station alias |
 | `alias.*` | any CRS | Custom aliases |
-| `next.count` | `5` | Default result count |
+| `next.count` | `5` | Default result count (positive integer) |
 
 **Environment variables** (override config):
 

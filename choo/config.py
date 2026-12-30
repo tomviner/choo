@@ -130,7 +130,9 @@ def get_default_count() -> int:
     val = config_get("next.count")
     if val is not None:
         try:
-            return int(val)
+            count = int(val)
+            if count > 0:
+                return count
         except ValueError:
             pass
     return DEFAULT_COUNT
