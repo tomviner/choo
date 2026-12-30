@@ -79,6 +79,7 @@ class TestConfigGetSet:
             "config",
             "auth",
             "stations",
+            "help",
         }
 
 

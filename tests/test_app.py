@@ -661,3 +661,36 @@ def test_named_commute(mock_location):
     assert mock_location.last_request.url.endswith("/HHY/to/MOG")
     assert runner.invoke(app, ["choo"]).exit_code == 0
     assert mock_location.last_request.url.endswith("/MOG/to/HHY")
+
+
+def test_journey_help_works_offline_without_credentials(requests_mock):
+    result = runner.invoke(app, ["help"])
+    assert result.exit_code == 0
+    assert "choo paddington reading" in result.output
+    assert "choo choo" in result.output
+    assert "not necessarily by" in result.output
+    assert "cancellations" in result.output
+    assert not requests_mock.called
+
+
+def test_first_run_points_to_examples(requests_mock):
+    result = runner.invoke(app, [])
+    assert result.exit_code == 1
+    assert "choo help" in result.output
+    assert not requests_mock.called
+
+
+def test_sdk_import_does_not_configure_application_logging():
+    import subprocess
+    import sys
+
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import logging; before = logging.root.handlers.copy(); "
+            "from traintimes.sdk import Location, Service; "
+            "assert logging.root.handlers == before",
+        ],
+        check=True,
+    )

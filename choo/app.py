@@ -52,11 +52,42 @@ class _DefaultGroup(typer.core.TyperGroup):
 app = typer.Typer(
     name="choo",
     pretty_exceptions_show_locals=False,
-    help="UK train times from your terminal.",
+    help=(
+        "UK train times. Try choo paddington reading for the next trains, "
+        "or choo help for journey examples."
+    ),
     no_args_is_help=False,
     invoke_without_command=True,
     cls=_DefaultGroup,
 )
+
+
+@app.command("help")
+def journey_help():
+    """Show common journeys and how to read disruption information."""
+    typer.echo(
+        """Which train can I catch?
+  choo paddington reading       Next direct trains
+  choo board PAD                Departures from London Paddington
+  choo board PAD --arrivals     Arrivals at London Paddington
+
+Planning ahead
+  choo HHY MOG --on tomorrow --at 08:00
+    Leave Highbury & Islington around 08:00.
+  choo HHY MOG --on tomorrow --at 08:00 --arrivals
+    Arrive at Moorgate around 08:00, not necessarily by 08:00.
+
+Regular commute
+  choo config alias.home HHY
+  choo config alias.work MOG
+  choo                          Go to work
+  choo choo                     Come home
+
+Delays and cancellations appear automatically when reported.
+Scheduled means timetable only. Station-wide alerts aren't included.
+
+First time? Run choo auth. For all options, run choo --help."""
+    )
 
 
 _DAY_NAMES = {
@@ -82,7 +113,8 @@ def _check_auth() -> str | tuple[str, str]:
         stderr_console().print(
             "No API credentials found.\n"
             "Run [bold]choo auth[/] to set up, or set CHOO_AUTH env var.\n"
-            "Register at https://api-portal.rtt.io/"
+            "Register at https://api-portal.rtt.io/\n"
+            "Run choo help for examples without signing in."
         )
         raise typer.Exit(code=1)
     return auth
@@ -271,7 +303,8 @@ def main(
         )
     else:
         stderr_console().print(
-            "Set up 'home' and 'work' aliases to use the default command.\n"
+            "Try choo paddington reading, or run choo help for examples.\n"
+            "Set up 'home' and 'work' for a regular commute:\n"
             "  choo config alias.home <CRS>\n"
             "  choo config alias.work <CRS>"
         )

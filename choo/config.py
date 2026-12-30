@@ -14,7 +14,15 @@ from tempfile import NamedTemporaryFile
 from platformdirs import user_config_dir
 
 
-RESERVED_ALIAS_NAMES = {"next", "board", "service", "config", "auth", "stations"}
+RESERVED_ALIAS_NAMES = {
+    "next",
+    "board",
+    "service",
+    "config",
+    "auth",
+    "stations",
+    "help",
+}
 DEFAULT_COUNT = 5
 
 _APP_NAME = "choo"

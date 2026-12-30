@@ -1,10 +1,6 @@
-import logging
+"""Choo command-line interface."""
 
-
-# Pre-configure logging before SDK import (which calls basicConfig(DEBUG))
-logging.basicConfig(level=logging.WARNING)
-
-from importlib.metadata import version  # noqa: E402
+from importlib.metadata import version
 
 
 __version__ = version("choo")

@@ -1,10 +1,22 @@
 # choo
 
-UK train times from your terminal.
+Check a direct UK train, its platform and any reported delays or cancellations.
+Use the terminal or the [Python library](#traintimes-sdk). Both ship in `choo`.
 
 [Issues and upcoming work](https://github.com/tomviner/choo/issues) · [Releases](https://github.com/tomviner/choo/releases)
 
 **`choo`** to go to work. **`choo choo`** to come home.
+
+## What can I catch?
+
+```bash
+choo help                 # journey examples, no account needed
+choo paddington reading   # next direct trains, including reported disruption
+choo board PAD            # departures from London Paddington
+```
+
+You don't need a saved commute. Live lookups need a free Realtime Trains
+account. Choo shows train-level disruption, not station-wide alerts.
 
 ## Get your first departure board
 
