@@ -274,3 +274,32 @@ def test_overnight_prediction_and_reported_time(api):
     dep["realtimeActual"] = dep["scheduleAdvertised"]
     api.get(BASE + "gb-nr/location", json=dict(BOARD, services=[item]))
     assert "23:58 Plat 0 Actual On time" in run_cli("next", "HHY", "MOG")
+
+
+@pytest.mark.parametrize(
+    "arrivals,station,key", [(True, "MOG", "from"), (False, "HHY", "to")]
+)
+def test_empty_window_respects_station_and_explicit_date(api, arrivals, station, key):
+    api.get(BASE + "gb-nr/location", status_code=204)
+    args = ["board", "HHY", "MOG", "--on", "2026-12-30"]
+    if arrivals:
+        args.append("--arrivals")
+    data = json.loads(run_cli(*args, "--json"))
+    assert data["services"] == []
+    assert data["location"]["crs"] == station
+    assert data["filter"][key]["crs"] == ("HHY" if arrivals else "MOG")
+    assert api.call_count == 2
+    assert "No trains found" in run_cli(*args)
+
+
+def test_empty_window_falls_back_but_invalid_payload_does_not(api):
+    api.get(
+        BASE + "gb-nr/location",
+        [{"status_code": 204}, {"json": BOARD}, {"text": "null"}],
+    )
+    assert "08:07" in run_cli("next", "HHY", "MOG", "--arrivals")
+    with pytest.raises(ResponseError, match="station response"):
+        Location("HHY").get()
+    api.get(BASE + "gb-nr/service", status_code=204)
+    with pytest.raises(ResponseError, match="HTTP 204"):
+        Service("A11111", date.today()).get()

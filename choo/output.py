@@ -142,7 +142,10 @@ def format_next(
 def format_board(console: Console, response: LocationResponse, arrivals=False) -> None:
     """Departure board table."""
     _notices(console, response)
-    table = Table(padding=(0, 1))
+    if not response.services:
+        console.print("No trains found.")
+        return
+    table = Table()
     table.add_column("TIME")
     table.add_column("FROM" if arrivals else "DEST")
     table.add_column("PLATFORM")

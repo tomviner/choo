@@ -38,6 +38,18 @@ def _get(path, token, **params):
             "RTT rate limit reached. "
             + (f"Retry in {wait}s." if wait else "Try later.")
         )
+    if r.status_code == 204 and path == "gb-nr/location":
+        # Valid empty window: there is no JSON, not even a query echo.
+        query = {
+            key: {"description": params[param], "shortCodes": [params[param]]}
+            for key, param in (
+                ("location", "code"),
+                ("filterFrom", "filterFrom"),
+                ("filterTo", "filterTo"),
+            )
+            if param in params
+        }
+        return {"query": query, "services": []}
     if r.status_code != 200:
         raise ResponseError(f"RTT returned HTTP {r.status_code} for {path}.")
     try:
