@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 
 from rich.console import Console
@@ -170,6 +171,27 @@ def _endpoints(service: LocationService, arrivals: bool) -> str:
     return _names(service.destination or service.location_detail.destination)
 
 
+def _marker(i: int) -> str:
+    return _MARKERS[i] if i < len(_MARKERS) else f"({i + 1})"
+
+
+def journey_html(console: Console, response: LocationResponse, destination: str) -> str:
+    """Bind compact results to their original run, even across midnight."""
+    page = html_document(console)
+    for i, service in enumerate(response.services):
+        marker = _marker(i)
+        key = f"{service.service_uid} {destination} --on {service.run_date}"
+        # Never attach a command to an ambiguous marker or an untrusted ID.
+        prefix = f"\n{marker} "
+        if page.count(prefix) == 1 and re.fullmatch(
+            r"[A-Z][0-9]{5} [A-Z]{3} --on [0-9]{4}-[0-9]{2}-[0-9]{2}", key
+        ):
+            page = page.replace(
+                prefix, f'\n<span data-choo-watch="{key}">{marker}</span> '
+            )
+    return page
+
+
 def format_next(
     console: Console,
     response: LocationResponse,
@@ -187,7 +209,7 @@ def format_next(
 
     reference = response.query_date or datetime.now(GB_TIME).date()
     for i, svc in enumerate(services):
-        marker = _MARKERS[i] if i < len(_MARKERS) else f"({i + 1})"
+        marker = _marker(i)
         evt = svc.location_detail
         dep, status, timed = _call(evt, arrivals, reference, svc.planned_cancel)
         timed = timed and svc.is_passenger

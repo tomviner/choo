@@ -36,6 +36,7 @@ from choo.output import (
     format_notices,
     format_service,
     html_document,
+    journey_html,
     stderr_console,
 )
 from choo.resolve import AmbiguousStation, StationNotFound, resolve_station
@@ -386,7 +387,7 @@ def _run_next(
     else:
         format_next(web or Console(), response, to_station=to_crs, arrivals=arrivals)
         if web:
-            typer.echo(html_document(web))
+            typer.echo(journey_html(web, response, to_crs))
 
 
 @app.callback(invoke_without_command=True)

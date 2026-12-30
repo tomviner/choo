@@ -820,3 +820,28 @@ def test_first_run_write_failure(first_trip):
     assert result.exit_code == 1
     assert "Could not save" in result.output
     assert "test-secret" not in result.output
+
+
+@pytest.mark.parametrize("extra", [[], ["--arrivals"]])
+def test_watch_each_compact_journey(mock_location, extra):
+    # Same time and terminus, different run and origin date.
+    other = dict(
+        ITEM, scheduleMetadata=dict(META, identity="Q56789", departureDate="2026-03-13")
+    )
+    mock_location.get(
+        LOCATION_URL, json=dict(SAMPLE_LOCATION_JSON, services=[ITEM, other])
+    )
+    result = runner.invoke(app, ["HIB", "WAE", "--html", *extra])
+    assert result.exit_code == 0
+    assert len(mock_location.request_history) == 2
+    assert 'data-choo-watch="W12345 WAE --on 2026-03-14">❶' in result.stdout
+    assert 'data-choo-watch="Q56789 WAE --on 2026-03-13">❷' in result.stdout
+    assert result.stdout.count("data-choo-watch") == 2
+
+
+def test_invalid_train_id_never_becomes_a_watch_action(mock_location):
+    bad = dict(ITEM, scheduleMetadata=dict(META, identity='X" onclick="oops'))
+    mock_location.get(LOCATION_URL, json=dict(SAMPLE_LOCATION_JSON, services=[bad]))
+    result = runner.invoke(app, ["HIB", "WAE", "--html"])
+    assert result.exit_code == 0
+    assert "data-choo-watch" not in result.stdout and "onclick" not in result.stdout
