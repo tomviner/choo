@@ -67,6 +67,9 @@ choo next KGX YRK --on monday        # CRS codes work too
 choo next KGX YRK --count 10         # show 10 results
 ```
 
+Journey options work before or after the route: `choo --at 08:30 pad rdg`
+and `choo pad rdg --at 08:30` ask for the same trains.
+
 The portal API normally returns a one-hour window from now or `--at`.
 An arrival window can include trains just before that time; it is not an arrive-by deadline.
 Dates and times use British local time, even on a computer abroad. On clock

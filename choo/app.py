@@ -41,6 +41,21 @@ class _DefaultGroup(typer.core.TyperGroup):
     """Click Group subclass that routes unknown commands to 'next'."""
 
     def resolve_command(self, ctx, args):
+        name, command, rest = self._route(ctx, args)
+        # The group consumes options before the first station or command.
+        # Let the actual command parse them too, so unsupported flags fail
+        # normally and a later explicit value still takes precedence.
+        options = [
+            f"--{key}={ctx.params[key]}"
+            for key in ("at", "on", "count")
+            if ctx.params.get(key) is not None
+        ]
+        options.extend(
+            f"--{key}" for key in ("arrivals", "json") if ctx.params.get(key)
+        )
+        return name, command, [*options, *rest]
+
+    def _route(self, ctx, args):
         try:
             return super().resolve_command(ctx, args)
         except Exception:

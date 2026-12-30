@@ -494,3 +494,51 @@ def test_mixed_case_journey_codes(api):
     run_cli("pad", "rDg", "--on", "today")
     assert api.last_request.qs["code"] == ["pad"]
     assert api.last_request.qs["filterto"] == ["rdg"]
+
+
+@pytest.mark.parametrize(
+    "route",
+    [
+        ["HHY", "MOG"],
+        ["next", "HHY", "MOG"],
+        ["board", "HHY", "MOG"],
+        ["choo"],
+        ["choo", "board"],
+    ],
+)
+def test_options_before_route(api, monkeypatch, route):
+    monkeypatch.setenv("CHOO_ALIAS_WORK", "HHY")
+    monkeypatch.setenv("CHOO_ALIAS_HOME", "MOG")
+    result = run_cli(
+        "--on", "2026-12-30", "-t", "08:00", "--arrivals", "--json", *route
+    )
+    assert api.last_request.qs == {
+        "code": ["mog"],
+        "filterfrom": ["hhy"],
+        "timefrom": ["2026-12-30t08:00:00"],
+    }
+    assert json.loads(result)["location"]["crs"] == "MOG"
+
+
+def test_count_before_route_and_explicit_time_override(api):
+    api.get(BASE + "gb-nr/location", json=dict(BOARD, services=[ITEM, ITEM]))
+    result = run_cli(
+        "-n",
+        "1",
+        "--at",
+        "07:30",
+        "HHY",
+        "MOG",
+        "--arrivals",
+        "--json",
+        "--at",
+        "08:00",
+    )
+    assert api.last_request.qs["timefrom"][0].endswith("t08:00:00")
+    assert len(json.loads(result)["services"]) == 1
+
+
+def test_unsupported_leading_option_does_not_send_request(api):
+    result = CliRunner().invoke(app, ["--arrivals", "service", "A11111"])
+    assert result.exit_code == 2
+    assert not api.called

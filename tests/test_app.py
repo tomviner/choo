@@ -733,3 +733,9 @@ def test_non_crs_label_has_no_link():
     label = _station_label("UNKNOWN")
     assert label.plain == "UNKNOWN"
     assert not label.spans
+
+
+def test_options_before_service(mock_service):
+    result = runner.invoke(app, ["--json", "--on", "2026-03-14", "service", "A12345"])
+    assert result.exit_code == 0
+    assert json.loads(result.stdout)["serviceUid"] == "A12345"
