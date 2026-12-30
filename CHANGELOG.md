@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Set up Realtime Trains on your first journey without rerunning the command.
+
 ## 0.3.1 — 2026-12-30
 
 - Prioritise upcoming trains, show progress, passes and cancellation causes, and use UK service dates in Python.

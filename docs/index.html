@@ -99,12 +99,16 @@
 Run <code>choo help</code> for examples without an account.
 You can also <a style="color:var(--blue)" href="https://github.com/tomviner/choo#traintimes-sdk">use Choo from Python</a>.</p>
 <h2>Get your first departure board</h2>
-<p>Open the <a style="color:var(--blue)" href="https://api-portal.rtt.io/">Realtime Trains API portal</a>.
-Sign in with RTT, or register and verify your email. Choose <strong>Request new token</strong>
-(free for personal, non-commercial use). Open the active token and use
-<strong>Copy</strong> in Token Details. Paste it at the hidden prompt, not the ID or your password.</p>
-<pre>choo auth
-choo board PAD</pre>
+<pre>choo board PAD</pre>
+<p>Or try <code>uvx choo board PAD</code> without installing.</p>
+<p>Paste your Realtime Trains token or press <strong>Enter</strong> to open the
+<a style="color:var(--blue)" href="https://api-portal.rtt.io/">RTT portal</a>.
+Sign in or register and verify your email. Choose <strong>Request new token</strong>
+if needed (free for personal, non-commercial use).</p>
+<p>Open the active token and choose <strong>Copy</strong> in Token Details.
+Paste at the hidden prompt, not the ID or your password. Choo saves the verified
+token and shows your trains. For scripts, JSON, HTML or Python, run
+<code>choo auth</code> once in a terminal first.</p>
 <h2>Which train can I catch?</h2>
 <p>Try a direct journey using names or three-letter station codes. Quote names with spaces.
 Reported delays and cancellations appear automatically. Choo doesn’t plan connections.</p>

@@ -12,23 +12,25 @@ Run `choo help` for journey examples without an account.
 
 ## Get your first departure board
 
-Live times need a free Realtime Trains account.
-
-1. Open the [Realtime Trains API portal](https://api-portal.rtt.io/).
-   Choose **Sign in with RTT**. To create an account, register and enter the code sent by email.
-2. Choose **Request new token** and read the terms. The free tier is for
-   personal, non-commercial use. No subscription is needed.
-3. Click the **active** token on the dashboard. Under **Token Details**, use
-   **Copy**. You need the long refresh token, **not** its ID or your password.
-4. Run these commands and paste the token at the hidden prompt:
+Start with the train you want. No separate setup command.
 
 ```bash
-choo auth
 choo board PAD
 ```
 
-Prefer not to install? Run `uvx choo auth` and `uvx choo board PAD` instead.
-Use your own private token. Never share it or bundle it in a distributed app.
+Or try `uvx choo board PAD` without installing.
+
+On your first trip, paste an existing Realtime Trains token or press **Enter**
+to open the [RTT portal](https://api-portal.rtt.io/).
+
+1. Sign in or register and verify your email. Choose **Request new token**
+   if you need one. Personal, non-commercial use is free.
+2. Open the active token and choose **Copy** under **Token Details**.
+3. Paste at the hidden prompt and press **Enter**. Choo verifies and saves
+   your token, then shows your trains.
+
+Keep the token private. Don't paste your password or the token ID.
+For scripts, JSON, HTML or Python, run `choo auth` once in a terminal first.
 
 ## What can I catch?
 

@@ -732,3 +732,91 @@ def test_filtered_arrivals(mock_location, command):
     result = runner.invoke(app, [command, "HIB", "WAE", "--arrivals", "--json"])
     assert result.exit_code == 0
     assert mock_location.last_request.qs == {"code": ["wae"], "filterfrom": ["hib"]}
+
+
+@pytest.fixture
+def first_trip(monkeypatch, requests_mock):
+    monkeypatch.setattr("choo.app._interactive", lambda: True)
+    requests_mock.get(TOKEN_URL, json={"token": "short-lived"})
+    requests_mock.get(LOCATION_URL, json=SAMPLE_LOCATION_JSON)
+    with patch("choo.app.webbrowser.open_new_tab", return_value=True) as browser:
+        yield browser
+
+
+def test_paste_on_first_trip(first_trip, requests_mock, tmp_path):
+    result = runner.invoke(app, ["HIB", "MOG"], input="test-secret\n")
+    assert result.exit_code == 0, result.output
+    assert "14:30" in result.output
+    assert "test-secret" not in result.output
+    assert (tmp_path / "choo" / "auth").read_text() == "test-secret"
+    assert requests_mock.last_request.qs["filterto"] == ["mog"]
+    again = runner.invoke(app, ["board", "HIB"])
+    assert again.exit_code == 0
+    assert "Token Details" not in again.output
+    first_trip.assert_not_called()
+
+
+@pytest.mark.parametrize("browser", [True, False, OSError("headless")])
+def test_open_portal_on_enter(first_trip, browser):
+    first_trip.side_effect = [browser]
+    result = runner.invoke(app, ["board", "HIB"], input="\ntest-secret\n")
+    assert result.exit_code == 0, result.output
+    assert "test-secret" not in result.output
+    assert "W12345" in result.output
+    first_trip.assert_called_once_with("https://api-portal.rtt.io/")
+    assert ("Open this link" in result.output) == (browser is not True)
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["board", "HIB", "--json"],
+        ["HIB", "MOG", "--html"],
+        ["service", "G54821", "--json"],
+        ["board", "HIB", "--at", "99:70"],
+        ["service", "bad!"],
+        ["board", "nonesuchstation"],
+        [],
+        ["choo"],
+    ],
+)
+def test_no_prompt_for_exports_or_invalid_commands(first_trip, requests_mock, args):
+    result = runner.invoke(app, args, input="\ntest-secret\n")
+    assert result.exit_code != 0
+    assert "Paste token" not in result.output
+    assert not requests_mock.called
+    first_trip.assert_not_called()
+
+
+def test_invalid_environment_no_setup(first_trip, monkeypatch, requests_mock):
+    monkeypatch.setenv("RTT_AUTH", "bad token")
+    result = runner.invoke(app, ["board", "PAD"])
+    assert result.exit_code == 1
+    assert "RTT_AUTH" in result.output
+    assert not requests_mock.called
+    first_trip.assert_not_called()
+
+
+def test_cancel_first_trip(first_trip, tmp_path, requests_mock):
+    result = runner.invoke(app, ["board", "PAD"], input="\n")
+    assert result.exit_code == 1
+    assert not requests_mock.called
+    assert not (tmp_path / "choo" / "auth").exists()
+
+
+def test_setup_cannot_hide_input(first_trip, requests_mock):
+    from getpass import GetPassWarning
+
+    with patch("choo.app.typer.prompt", side_effect=GetPassWarning):
+        result = runner.invoke(app, ["board", "PAD"])
+    assert result.exit_code == 1
+    assert "Cannot hide input" in result.output
+    assert not requests_mock.called
+
+
+def test_first_run_write_failure(first_trip):
+    with patch("choo.app.save_token", side_effect=OSError):
+        result = runner.invoke(app, ["service", "G54821"], input="test-secret\n")
+    assert result.exit_code == 1
+    assert "Could not save" in result.output
+    assert "test-secret" not in result.output

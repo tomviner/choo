@@ -5,6 +5,11 @@ from __future__ import annotations
 import datetime as _dt
 import json as _json
 import logging
+import os
+import sys
+import warnings
+import webbrowser
+from getpass import GetPassWarning
 from io import StringIO
 from typing import Optional
 
@@ -119,7 +124,7 @@ Open a station name in a supporting terminal to check National Rail.
 Or replace PAD with your station code: https://www.nationalrail.co.uk/stations/PAD/
 Wider disruption: https://www.nationalrail.co.uk/disruptions/
 
-For live times, run choo auth to save a Realtime Trains token.
+Your first live journey guides you through setup. Run choo auth to switch tokens.
 Save a board: choo board PAD --html > board.html
 For all options, run choo --help."""
     )
@@ -142,17 +147,28 @@ def version_callback(value: bool):
         raise typer.Exit()
 
 
-def _check_auth() -> str:
-    auth = get_auth()
-    if auth is None:
-        stderr_console().print(
-            "Live times need a Realtime Trains token. Check CHOO_AUTH and RTT_AUTH.\n"
-            "Get one at https://api-portal.rtt.io/ and copy it from Token Details.\n"
-            "Run [bold]choo auth[/] and paste it at the hidden prompt.\n"
-            "Run choo help for examples without signing in."
-        )
-        raise typer.Exit(code=1)
-    return auth
+PORTAL = "https://api-portal.rtt.io/"
+
+
+def _interactive() -> bool:
+    return all(stream.isatty() for stream in (sys.stdin, sys.stdout, sys.stderr))
+
+
+def _check_auth(*, export: bool) -> None:
+    if get_auth():
+        return
+    if os.environ.get("CHOO_AUTH") or os.environ.get("RTT_AUTH"):
+        stderr_console().print("Check CHOO_AUTH and RTT_AUTH. Use only the RTT token.")
+        raise typer.Exit(1)
+    if not export and _interactive():
+        _setup_token(interactive=True)
+        return
+    stderr_console().print(
+        f"Live times need a Realtime Trains token. Open {PORTAL}\n"
+        "Copy it from Token Details and run [bold]choo auth[/] in a terminal.\n"
+        "Run choo help for examples without signing in."
+    )
+    raise typer.Exit(1)
 
 
 def _resolve_or_exit(station: str) -> str:
@@ -265,8 +281,11 @@ def _lookup(
     at: str | None,
     on: str | None,
     arrivals: bool,
+    *,
+    export: bool,
 ) -> LocationResponse:
     when = _build_when(at, on)
+    _check_auth(export=export)
     _print_interpretation(err, from_crs, to_crs, when, arrivals)
 
     try:
@@ -309,11 +328,12 @@ def _run_next(
 ) -> None:
     if count is None:
         count = get_default_count()
-    _check_auth()
     from_crs = _resolve_or_exit(from_station)
     to_crs = _resolve_or_exit(to_station)
     web = _web_console(json, html)
-    response = _lookup(web or stderr_console(), from_crs, to_crs, at, on, arrivals)
+    response = _lookup(
+        web or stderr_console(), from_crs, to_crs, at, on, arrivals, export=json or html
+    )
     services = response.services
     if not arrivals and at is None and on is None:
         # Keep the original reports if that is all RTT returned.
@@ -357,7 +377,6 @@ def main(
         logging.getLogger().setLevel(logging.DEBUG)
     if ctx.invoked_subcommand is not None:
         return
-    _check_auth()
     aliases = get_aliases()
     if "home" in aliases and "work" in aliases:
         _run_next(
@@ -396,7 +415,6 @@ def choo_choo_cmd(
     html: bool = typer.Option(False, "--html", help="Output a standalone HTML page"),
 ):
     """Reverse commute — next trains from work to home."""
-    _check_auth()
     aliases = get_aliases()
     if "home" in aliases and "work" in aliases:
         _run_next(
@@ -477,7 +495,6 @@ def board_cmd(
     html: bool = typer.Option(False, "--html", help="Output a standalone HTML page"),
 ):
     """Show departure board for a station."""
-    _check_auth()
     if from_station is None:
         aliases = get_aliases()
         from_station = aliases.get("home")
@@ -491,7 +508,9 @@ def board_cmd(
     from_crs = _resolve_or_exit(from_station)
     to_crs = _resolve_or_exit(to_station) if to_station else None
     web = _web_console(json, html)
-    response = _lookup(web or stderr_console(), from_crs, to_crs, at, on, arrivals)
+    response = _lookup(
+        web or stderr_console(), from_crs, to_crs, at, on, arrivals, export=json or html
+    )
 
     if json:
         typer.echo(_json.dumps(response.model_dump(by_alias=True), default=str))
@@ -511,7 +530,6 @@ def service(
     html: bool = typer.Option(False, "--html", help="Output a standalone HTML page"),
 ):
     """Full calling pattern for a service."""
-    _check_auth()
     date = _dt.datetime.now(GB_TIME).date()
     if on:
         when = _build_when(at=None, on=on)
@@ -528,6 +546,7 @@ def service(
         raise typer.BadParameter(
             "Use a service UID from the board, e.g. G54821.", param_hint="UID"
         ) from None
+    _check_auth(export=use_json or html)
     try:
         response = request.get()
     except ResponseError as e:
@@ -608,16 +627,46 @@ def config_cmd(
 # ── Auth command ────────────────────────────────────────────────────
 
 
-@app.command()
-def auth():
-    """Verify and save a Realtime Trains refresh token."""
+def _prompt_token(label: str) -> str:
+    # Do not fall back to echoing secrets if the terminal cannot hide input.
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", GetPassWarning)
+        try:
+            return typer.prompt(
+                label, hide_input=True, default="", show_default=False, err=True
+            ).strip()
+        except GetPassWarning:
+            stderr_console().print("Cannot hide input. Run choo auth in a terminal.")
+            raise typer.Exit(1) from None
+
+
+def _setup_token(*, interactive: bool) -> None:
     err = stderr_console()
-    err.print("1. Open https://api-portal.rtt.io/ and sign in with RTT.")
-    err.print("   New account? Register and enter the code sent by email.")
-    err.print("2. Request new token (free for personal, non-commercial use).")
-    err.print("3. Open the active token. Use Copy, not the ID or your password.")
-    token = typer.prompt("RTT token", hide_input=True).strip()
-    if not token or ":" in token or any(c.isspace() for c in token):
+    err.print("Realtime Trains token needed (free for personal, non-commercial use).")
+    err.print(f"Sign in at {PORTAL} or register and verify your email.")
+    err.print("Request new token if needed. Open active token → Token Details → Copy.")
+    err.print(
+        "Paste the token to save it locally. Never paste your password or token ID."
+    )
+    if interactive:
+        token = _prompt_token("Paste token (hidden) or press Enter to open RTT")
+        if not token:
+            try:
+                opened = webbrowser.open_new_tab(PORTAL)
+            except (OSError, webbrowser.Error):
+                opened = False
+            if not opened:
+                err.print(f"Open this link in your browser: {PORTAL}")
+            token = _prompt_token("Paste token (hidden)")
+    else:
+        token = _prompt_token("RTT token")
+    if (
+        not token
+        or not token.isascii()
+        or not token.isprintable()
+        or ":" in token
+        or " " in token
+    ):
         err.print("Paste just the token from Token Details.")
         raise typer.Exit(1)
     try:
@@ -625,10 +674,22 @@ def auth():
     except ResponseError as exc:
         err.print(f"Not saved: {exc.message}")
         raise typer.Exit(1)
-    save_token(token)
-    err.print("Token verified and saved. Try: choo board PAD")
-    if get_auth() != token:
-        err.print("Note: CHOO_AUTH or RTT_AUTH overrides your saved token.")
+    try:
+        save_token(token)
+    except OSError:
+        err.print("Could not save token. Check your Choo configuration directory.")
+        raise typer.Exit(1) from None
+    err.print("Token verified and saved.")
+
+
+@app.command()
+def auth():
+    """Verify and save a Realtime Trains refresh token."""
+    _setup_token(interactive=_interactive())
+    if os.environ.get("CHOO_AUTH") or os.environ.get("RTT_AUTH"):
+        stderr_console().print(
+            "Note: CHOO_AUTH or RTT_AUTH overrides your saved token."
+        )
 
 
 # ── Stations subcommands ───────────────────────────────────────────
