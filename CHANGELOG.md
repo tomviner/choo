@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.2 — 2026-12-30
+
 - Set up Realtime Trains on your first journey without rerunning the command.
 
 ## 0.3.1 — 2026-12-30

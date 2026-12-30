@@ -337,6 +337,10 @@ a live station and service lookup. These count towards your quota.
 
 ## Release history
 
+### 0.3.2 — 2026-12-30
+
+- Set up Realtime Trains on your first journey without rerunning the command.
+
 ### 0.3.1 — 2026-12-30
 
 - Prioritise upcoming trains, show progress, passes and cancellation causes, and use UK service dates in Python.
