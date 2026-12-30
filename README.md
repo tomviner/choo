@@ -335,6 +335,10 @@ a live station and service lookup. These count towards your quota.
 
 ## Release history
 
+### 0.3.1 — 2026-12-30
+
+- Prioritise upcoming trains, show progress, passes and cancellation causes, and use UK service dates in Python.
+
 ### 0.3.0 — 2026-12-30
 
 - Save journeys as HTML with station links. See reported coach counts. RTT requires a token.
