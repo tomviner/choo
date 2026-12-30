@@ -75,6 +75,19 @@ def _call(event: LocationEvent, arrivals: bool, planned=False):
     return _clock(expected), status, True
 
 
+def _mode(service: LocationService | ServiceResponse) -> str:
+    # Legacy RTT identifies buses but does not distinguish replacements.
+    label = {
+        "REPLACEMENT_BUS": "Replacement bus",
+        "SCHEDULED_BUS": "Scheduled bus",
+    }.get(
+        service.mode_type, {"bus": "Bus", "ship": "Ship"}.get(service.service_type, "")
+    )
+    if not service.is_passenger:
+        return f"{label} — Not for passengers" if label else "Not for passengers"
+    return label
+
+
 def _platform(event: LocationEvent, timed: bool, health) -> str:
     if not timed or not event.platform or (health and health.degraded):
         return ""
@@ -129,6 +142,7 @@ def format_next(
         marker = _MARKERS[i] if i < len(_MARKERS) else f"({i + 1})"
         evt = svc.location_detail
         dep, status, timed = _call(evt, arrivals, svc.planned_cancel)
+        timed = timed and svc.is_passenger
         plat = _platform(evt, timed, response.system_status)
         countdown = (
             f"{svc.countdown_minutes}m"
@@ -139,6 +153,8 @@ def format_next(
         line = Text()
         line.append(f"{marker} ")
         line.append(f"{dep} ")
+        if mode := _mode(svc):
+            line.append(f"{mode} ", style="bold")
         if plat:
             line.append(f"Plat {plat} ")
         line.append_text(status)
@@ -170,7 +186,10 @@ def format_board(console: Console, response: LocationResponse, arrivals=False) -
         if arrivals:
             origins = svc.origin or evt.origin
             dest = origins[0].description if origins else ""
+        timed = timed and svc.is_passenger
         plat = _platform(evt, timed, response.system_status)
+        if mode := _mode(svc):
+            status = Text(mode + "\n", style="bold") + status
         if evt.reasons:
             status.append("\n" + _reasons(evt.reasons))
 
@@ -192,6 +211,8 @@ def format_service(console: Console, response: ServiceResponse) -> None:
     dest = response.destination[0].description if response.destination else "?"
     console.print(Text(f"{origin} \u2192 {dest}", style="bold"))
 
+    if mode := _mode(response):
+        console.print(Text(mode, style="bold"))
     format_notices(console, response)
     for loc in response.locations:
         name = (loc.description or loc.tiploc)[:20].ljust(20)
@@ -217,6 +238,7 @@ def format_service(console: Console, response: ServiceResponse) -> None:
             if booked and booked != clock:
                 line.append(f"{booked} → ")
             line.append(f"{clock} ")
+            timed = timed and response.is_passenger
             if plat := _platform(loc, timed, response.system_status):
                 line.append(f"Plat {plat} ")
             line.append_text(status)

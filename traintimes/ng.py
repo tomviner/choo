@@ -109,6 +109,7 @@ def _metadata(item):
         atocCode=operator.get("code", ""),
         atocName=operator.get("name", ""),
         serviceType="bus" if mode.endswith("_bus") else mode,
+        modeType=meta["modeType"],
         isPassenger=meta["inPassengerService"],
         origin=_pairs(item.get("origin")),
         destination=_pairs(item.get("destination")),

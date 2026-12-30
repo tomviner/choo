@@ -542,3 +542,46 @@ def test_unsupported_leading_option_does_not_send_request(api):
     result = CliRunner().invoke(app, ["--arrivals", "service", "A11111"])
     assert result.exit_code == 2
     assert not api.called
+
+
+@pytest.mark.parametrize(
+    "mode,kind,passenger,label",
+    [
+        ("REPLACEMENT_BUS", "bus", True, "Replacement bus"),
+        ("SCHEDULED_BUS", "bus", True, "Scheduled bus"),
+        ("BUS", "bus", True, "Bus"),
+        ("SHIP", "ship", True, "Ship"),
+        ("TRAIN", "train", False, "Not for passengers"),
+        ("TRAIN", "train", True, ""),
+    ],
+)
+def test_passenger_mode(api, mode, kind, passenger, label):
+    meta = dict(META, modeType=mode, inPassengerService=passenger)
+    item = dict(ITEM, scheduleMetadata=meta)
+    api.get(BASE + "gb-nr/location", json=dict(BOARD, services=[item]))
+    api.get(
+        BASE + "gb-nr/service",
+        json={"service": dict(item, locations=[dict(item, location=STOP)])},
+    )
+    board = Location("MOG", arrivals=True).get()
+    details = Service("A11111", date(2026, 12, 30)).get()
+    for service in [board.services[0], details]:
+        assert service.service_type == kind
+        assert service.is_passenger is passenger
+        assert service.mode_type == mode
+        assert service.model_dump(by_alias=True)["modeType"] == mode
+    for args in [
+        ("next", "HHY", "MOG", "--arrivals"),
+        ("board", "MOG", "--arrivals"),
+        ("service", "A11111"),
+    ]:
+        text = run_cli(*args)
+        assert label in text and "+3 min" in text
+        assert ("Not for passengers" in text) != passenger
+        if not passenger:
+            assert "Plat 0" not in text
+    if mode == "REPLACEMENT_BUS":
+        item["temporalData"] = dict(ITEM["temporalData"], displayAs="CANCELLED")
+        api.get(BASE + "gb-nr/location", json=dict(BOARD, services=[item]))
+        text = run_cli("next", "HHY", "MOG", "--arrivals")
+        assert label in text and "Cancelled" in text

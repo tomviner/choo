@@ -205,6 +205,7 @@ class LocationService(BaseModel):
     atoc_code: str = Field(alias="atocCode")
     atoc_name: str = Field(alias="atocName")
     service_type: ServiceType = Field(alias="serviceType")
+    mode_type: str | None = Field(default=None, alias="modeType")
     is_passenger: bool = Field(alias="isPassenger")
     planned_cancel: bool | None = Field(default=None, alias="plannedCancel")
     origin: list[Pair] | None = Field(default=None, alias="origin")
@@ -246,6 +247,7 @@ class ServiceResponse(BaseModel):
     service_uid: Annotated[str, Field(alias="serviceUid")]
     run_date: _dt.date = Field(alias="runDate")
     service_type: ServiceType = Field(alias="serviceType")
+    mode_type: str | None = Field(default=None, alias="modeType")
     is_passenger: bool = Field(alias="isPassenger")
     train_identity: str | None = Field(default=None, alias="trainIdentity")
     power_type: str | None = Field(default=None, alias="powerType")

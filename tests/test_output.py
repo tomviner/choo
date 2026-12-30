@@ -383,3 +383,20 @@ class TestFormatService:
         format_service(con, resp)
         output = con.file.getvalue()
         assert "?" in output
+
+
+def test_legacy_bus_does_not_imply_replacement():
+    console = _console()
+    bus = _make_location_service(serviceType="bus")
+    format_next(console, _make_location_response([bus]))
+    text = console.file.getvalue()
+    assert "Bus" in text and "Replacement" not in text and "Scheduled bus" not in text
+
+
+def test_non_passenger_bus_offers_no_boarding_advice():
+    console = _console()
+    bus = _make_location_service(serviceType="bus", isPassenger=False)
+    format_next(console, _make_location_response([bus]))
+    text = console.file.getvalue()
+    assert "Bus — Not for passengers" in text
+    assert "Plat 7" not in text and "15m" not in text
