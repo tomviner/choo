@@ -1,9 +1,11 @@
 """Small synthetic examples of the RTT NG contract."""
 
+import json
 from datetime import date, datetime
 
 import pytest
 import requests
+from freezegun import freeze_time
 from typer.testing import CliRunner
 
 from choo.app import app
@@ -164,3 +166,111 @@ def test_documented_route():
     assert resolve_station("kings cross") == "KGX"
     assert resolve_station("york") == "YRK"
     assert resolve_station("London Paddngton") == "PAD"
+
+
+def run_cli(*args):
+    result = CliRunner().invoke(app, list(args), env={"COLUMNS": "140"})
+    assert result.exit_code == 0, result.output
+    return result.stdout
+
+
+@pytest.mark.parametrize(
+    "health,extra,label",
+    [
+        ({"rttCore": "SCHEDULE_ONLY"}, {}, "Scheduled"),
+        ({"rttCore": "REALTIME_DEGRADED"}, {}, "Scheduled"),
+        ({"realtimeNetworkRail": "REALTIME_DATA_NONE"}, {}, "Scheduled"),
+        ({"realtimeNetworkRail": "REALTIME_DATA_LIMITED"}, {}, "Scheduled"),
+        ({}, {"realtimeNoReport": True}, "No report"),
+        ({}, {"realtimeForecast": None}, "Scheduled"),
+        ({}, {"realtimeForecast": "2026-12-30T07:50:00"}, "Scheduled"),
+    ],
+)
+@freeze_time("2026-12-30 07:51")
+def test_unreliable_predictions(api, health, extra, label):
+    dep = dict(
+        DEP, realtimeForecast="2026-12-30T07:56:00", realtimeAdvertisedLateness=0
+    )
+    dep.update(extra)
+    event = dict(displayAs="CALL", departure=dep, status="AT_PLATFORM")
+    service = dict(ITEM, temporalData=event)
+    api.get(
+        BASE + "gb-nr/location",
+        json=dict(BOARD, systemStatus=health, services=[service]),
+    )
+    api.get(
+        BASE + "gb-nr/service",
+        json=dict(
+            systemStatus=health,
+            service=dict(ITEM, locations=[dict(service, location=START)]),
+        ),
+    )
+    for args in [("next", "HHY", "MOG"), ("board", "HHY"), ("service", "A11111")]:
+        text = run_cli(*args)
+        assert label in text and "07:56" in text
+        assert ("RTT data limited" in text) == bool(health)
+        assert "On time" not in text and "AT PLATFORM" not in text
+        result = json.loads(run_cli(*args, "--json"))
+        assert result["systemStatus"].items() >= health.items()
+        detail = (
+            result["locations"][0]
+            if "locations" in result
+            else result["services"][0]["locationDetail"]
+        )
+        assert detail["realtimeDeparture"] is None
+        assert detail["realtimeGbttDepartureLateness"] is None
+        assert detail["realtimeDepartureNoReport"] == extra.get("realtimeNoReport")
+        assert not detail["realtimeActivated"] and not detail["platformConfirmed"]
+        assert detail["serviceLocation"] is None
+
+
+@pytest.mark.parametrize(
+    "display", ["CALL", "TERMINATES", "STARTS", "DIVERTED", "CANCELLED"]
+)
+def test_partial_cancellation(api, display):
+    dep = dict(
+        DEP,
+        isCancelled=display == "CALL",
+        cancellationReasonCode="TB",
+        realtimeForecast="2026-12-30T07:56:00",
+    )
+    arr = dict(ARR, realtimeAdvertisedLateness=3)
+    event = dict(displayAs=display, departure=dep, arrival=arr)
+    reason = {"type": "CANCEL", "code": "TB", "shortText": "[signal]", "longText": None}
+    item = dict(ITEM, temporalData=event, reasons=[reason])
+    api.get(BASE + "gb-nr/location", json=dict(BOARD, services=[item]))
+    api.get(
+        BASE + "gb-nr/service",
+        json=dict(
+            service=dict(ITEM, reasons=[reason], locations=[dict(item, location=STOP)])
+        ),
+    )
+    for cmd in ("next", "board"):
+        args = (cmd, "HHY", "MOG")
+        text = run_cli(*args)
+        assert "[signal]" in text
+        assert ("Cancelled" in text) == (display != "STARTS")
+        assert ("Cancelled" in run_cli(*args, "--arrivals")) == (
+            display not in ("CALL", "TERMINATES")
+        )
+    result = run_cli("service", "A11111")
+    assert "Cancelled" in result and "[signal]" in result
+    assert ("Actual +3 min" in result) == (display in ("CALL", "TERMINATES"))
+    detail = json.loads(run_cli("service", "A11111", "--json"))["locations"][0]
+    assert detail["departureCancelled"] == (display != "STARTS")
+    assert detail["arrivalCancelled"] == (display not in ("CALL", "TERMINATES"))
+    assert detail["cancelReasonCode"] == "TB"
+
+
+@freeze_time("2026-07-14 22:00")
+def test_overnight_prediction_and_reported_time(api):
+    dep = dict(
+        scheduleAdvertised="2026-07-14T23:58:00+01:00",
+        realtimeForecast="2026-07-14T23:02:00Z",
+    )
+    item = dict(ITEM, temporalData=dict(departure=dep, displayAs="CALL"))
+    api.get(BASE + "gb-nr/location", json=dict(BOARD, services=[item]))
+    assert "00:02 Plat 0 Expected +4 min" in run_cli("next", "HHY", "MOG")
+    dep["realtimeActual"] = dep["scheduleAdvertised"]
+    api.get(BASE + "gb-nr/location", json=dict(BOARD, services=[item]))
+    assert "23:58 Plat 0 Actual On time" in run_cli("next", "HHY", "MOG")

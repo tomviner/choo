@@ -131,6 +131,15 @@ or <code>pip install -U choo</code>. Unset old CHOO_AUTH or RTT_AUTH values firs
 <span style="color:var(--muted);">$</span> choo choo                            <span style="color:var(--dim);"># reverse: work → home</span>
 </pre>
 
+<h2>Reading the board</h2>
+<p><strong>Scheduled</strong> is a timetable, not a promise.
+<strong>Expected</strong> is a forecast and <strong>Actual</strong> is a recorded time.
+<strong>No report</strong> means the train hasn’t reported at that stop.
+Choo ignores expired forecasts and warns when RTT reports limited data.</p>
+<p><strong>Cancelled</strong> can apply to just one stop or one leg.
+Use <code>choo service UID</code> to see where the train starts or stops early.
+Reasons appear when supplied by RTT.</p>
+
 <h2>Commands</h2>
 
 <div class="section">

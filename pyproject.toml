@@ -17,6 +17,7 @@ dependencies = [
   "rapidfuzz>=3",
   "platformdirs>=4",
   "httpx>=0.28.1",
+  "tzdata>=2024.1",
 ]
 
 [project.scripts]

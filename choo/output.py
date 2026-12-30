@@ -38,34 +38,59 @@ def _status_text(lateness: int | None, cancelled: bool) -> Text:
     return Text(f"+{lateness} min", style="red")
 
 
-def _departure_time(event: LocationEvent) -> str:
-    """Extract HH:MM display time from LocationEvent."""
-    raw = event.realtime_departure or event.gbtt_booked_departure or ""
-    if len(raw) >= 4:
-        return f"{raw[:2]}:{raw[2:4]}"
-    return raw
+def _clock(raw):
+    return f"{raw[:2]}:{raw[2:4]}" if raw and len(raw) >= 4 else raw or ""
 
 
-def _arrival_time(event: LocationEvent) -> str:
-    """Extract HH:MM arrival time from LocationEvent."""
-    raw = event.realtime_arrival or event.gbtt_booked_arrival or ""
-    if len(raw) >= 4:
-        return f"{raw[:2]}:{raw[2:4]}"
-    return raw
+def _call(event: LocationEvent, arrivals: bool, planned=False):
+    if arrivals:
+        booked = event.gbtt_booked_arrival
+        expected = event.realtime_arrival
+        actual = event.realtime_arrival_actual
+        missing = event.realtime_arrival_no_report
+        delay = event.realtime_gbtt_arrival_lateness
+        cancelled = event.arrival_cancelled
+    else:
+        booked = event.gbtt_booked_departure
+        expected = event.realtime_departure
+        actual = event.realtime_departure_actual
+        missing = event.realtime_departure_no_report
+        delay = event.realtime_gbtt_departure_lateness
+        cancelled = event.departure_cancelled
+    # Legacy responses only carry a whole-call display state.
+    if not (event.arrival_cancelled or event.departure_cancelled):
+        cancelled = event.display_as in ("CANCELLED_CALL", "CANCELLED_PASS")
+    if cancelled or planned:
+        return _clock(booked), _status_text(None, True), False
+    if missing or not expected:
+        return (
+            _clock(booked),
+            Text("No report" if missing else "Scheduled", "dim"),
+            False,
+        )
+    status = Text("Actual" if actual else "Expected")
+    if delay is not None:
+        status.append(" ")
+        status.append_text(_status_text(delay, False))
+    return _clock(expected), status, True
 
 
-def _booked_dep_time(event: LocationEvent) -> str:
-    raw = event.gbtt_booked_departure or ""
-    if len(raw) >= 4:
-        return f"{raw[:2]}:{raw[2:4]}"
-    return raw
+def _reasons(reasons):
+    return "; ".join(
+        dict.fromkeys(
+            reason.short_text or reason.long_text or reason.code
+            for reason in reasons
+            if reason.short_text or reason.long_text or reason.code
+        )
+    )
 
 
-def _booked_arr_time(event: LocationEvent) -> str:
-    raw = event.gbtt_booked_arrival or ""
-    if len(raw) >= 4:
-        return f"{raw[:2]}:{raw[2:4]}"
-    return raw
+def _notices(console, response):
+    health = response.system_status
+    if health and health.degraded:
+        console.print(Text("RTT data limited: forecasts unavailable.", style="yellow"))
+    if response.reasons:
+        console.print(Text(_reasons(response.reasons)))
 
 
 def _dest_name(service: LocationService) -> str:
@@ -84,7 +109,8 @@ def format_next(
     arrivals: bool = False,
 ) -> None:
     """Compact 'next train' display."""
-    services = [s for s in response.services if not s.planned_cancel]
+    _notices(console, response)
+    services = response.services
     if not services:
         console.print("No trains found.")
         return
@@ -92,18 +118,12 @@ def format_next(
     for i, svc in enumerate(services):
         marker = _MARKERS[i] if i < len(_MARKERS) else f"({i + 1})"
         evt = svc.location_detail
-        dep = _arrival_time(evt) if arrivals else _departure_time(evt)
-        plat = f"Plat {evt.platform}" if evt.platform else ""
-        lateness = (
-            evt.realtime_gbtt_arrival_lateness
-            if arrivals
-            else evt.realtime_gbtt_departure_lateness
-        )
-        _CANCEL = ("CANCELLED_CALL", "CANCELLED_PASS")
-        cancelled = evt.display_as in _CANCEL if evt.display_as else False
-        status = _status_text(lateness, cancelled)
+        dep, status, timed = _call(evt, arrivals, svc.planned_cancel)
+        plat = f"Plat {evt.platform}" if evt.platform and timed else ""
         countdown = (
-            f"{svc.countdown_minutes}m" if svc.countdown_minutes is not None else ""
+            f"{svc.countdown_minutes}m"
+            if timed and svc.countdown_minutes is not None
+            else ""
         )
 
         line = Text()
@@ -114,42 +134,39 @@ def format_next(
         line.append_text(status)
         if countdown:
             line.append(f" ({countdown})")
+        if evt.reasons:
+            line.append(" — " + _reasons(evt.reasons))
         console.print(line)
 
 
 def format_board(console: Console, response: LocationResponse, arrivals=False) -> None:
     """Departure board table."""
-    table = Table()
+    _notices(console, response)
+    table = Table(padding=(0, 1))
     table.add_column("TIME")
     table.add_column("FROM" if arrivals else "DEST")
     table.add_column("PLATFORM")
-    table.add_column("STATUS")
+    table.add_column("STATUS", min_width=10)
     table.add_column("OPERATOR")
     table.add_column("UID", style="dim cyan")
 
     for svc in response.services:
         evt = svc.location_detail
-        dep = _arrival_time(evt) if arrivals else _departure_time(evt)
+        dep, status, timed = _call(evt, arrivals, svc.planned_cancel)
         dest = _dest_name(svc)
         if arrivals:
             origins = svc.origin or evt.origin
             dest = origins[0].description if origins else ""
-        plat = evt.platform or ""
-        lateness = (
-            evt.realtime_gbtt_arrival_lateness
-            if arrivals
-            else evt.realtime_gbtt_departure_lateness
-        )
-        _CANCEL = ("CANCELLED_CALL", "CANCELLED_PASS")
-        cancelled = evt.display_as in _CANCEL if evt.display_as else False
-        status = _status_text(lateness, cancelled)
+        plat = evt.platform if timed else ""
+        if evt.reasons:
+            status.append("\n" + _reasons(evt.reasons))
 
         table.add_row(
             dep,
-            dest,
-            plat,
+            Text(dest),
+            Text(plat or ""),
             status,
-            svc.atoc_name,
+            Text(svc.atoc_name),
             svc.service_uid,
         )
 
@@ -162,40 +179,41 @@ def format_service(console: Console, response: ServiceResponse) -> None:
     dest = response.destination[0].description if response.destination else "?"
     console.print(Text(f"{origin} \u2192 {dest}", style="bold"))
 
+    _notices(console, response)
     for loc in response.locations:
         name = (loc.description or loc.tiploc)[:20].ljust(20)
-
-        # Determine dep or arr time
-        booked = _booked_dep_time(loc) or _booked_arr_time(loc)
-        realtime = _departure_time(loc) or _arrival_time(loc)
-        lateness = (
-            loc.realtime_gbtt_departure_lateness or loc.realtime_gbtt_arrival_lateness
+        departure = loc.gbtt_booked_departure or loc.realtime_departure
+        arrival = loc.gbtt_booked_arrival or loc.realtime_arrival
+        split = (
+            arrival and departure and loc.arrival_cancelled != loc.departure_cancelled
         )
-
-        # Time coloring
-        if lateness is None or lateness == 0:
-            time_style = "green"
-        elif lateness <= 5:
-            time_style = "yellow"
-        else:
-            time_style = "red"
-
-        # Progress indicator
-        progress = ""
-        if loc.service_location == ServiceLocationState.AT_PLATFORM:
-            progress = "\u25c0 AT PLATFORM"
-        elif loc.service_location == ServiceLocationState.APPROACHING_PLATFORM:
-            progress = "\u25c0 APPROACHING"
-        elif lateness is not None and loc.realtime_departure_actual:
-            progress = "\u2713"
-
-        line = Text()
-        line.append(f"{name} ")
-        if booked:
-            line.append(f"{booked} ")
-        if realtime:
-            line.append(realtime, style=time_style)
-            line.append(" ")
-        if progress:
-            line.append(progress)
+        line = Text(f"{name} ")
+        if not (arrival or departure) and loc.display_as not in (
+            "CANCELLED_CALL",
+            "CANCELLED_PASS",
+        ):
+            console.print(line)
+            continue
+        for arrivals in [True, False] if split else [not departure]:
+            if split:
+                line.append("Arr " if arrivals else "  Dep ")
+            clock, status, timed = _call(loc, arrivals)
+            booked = _clock(
+                loc.gbtt_booked_arrival if arrivals else loc.gbtt_booked_departure
+            )
+            if booked and booked != clock:
+                line.append(f"{booked} → ")
+            line.append(f"{clock} ")
+            line.append_text(status)
+            if timed:
+                line.append(_progress(loc, arrivals))
         console.print(line)
+
+
+def _progress(loc, arrivals):
+    if loc.service_location == ServiceLocationState.AT_PLATFORM:
+        return " ◀ AT PLATFORM"
+    if loc.service_location == ServiceLocationState.APPROACHING_PLATFORM:
+        return " ◀ APPROACHING"
+    actual = loc.realtime_arrival_actual if arrivals else loc.realtime_departure_actual
+    return " ✓" if actual else ""

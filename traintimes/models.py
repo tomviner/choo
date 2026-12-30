@@ -80,11 +80,32 @@ class Pair(BaseModel):
     public_time: str | None = Field(default=None, alias="publicTime")
 
 
+class SystemStatus(BaseModel):
+    """RTT NG feed health. Unspecified indicators default to OK per the API."""
+
+    network: str = Field(default="OK", alias="realtimeNetworkRail")
+    core: str = Field(default="OK", alias="rttCore")
+
+    @property
+    def degraded(self) -> bool:
+        return self.network != "OK" or self.core != "OK"
+
+
+class Reason(BaseModel):
+    type: str
+    code: str | None = None
+    short_text: str | None = Field(default=None, alias="shortText")
+    long_text: str | None = Field(default=None, alias="longText")
+
+
 class LocationEvent(BaseModel):
     """Detailed information about a service at a specific location."""
 
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
 
+    arrival_cancelled: bool = Field(default=False, alias="arrivalCancelled")
+    departure_cancelled: bool = Field(default=False, alias="departureCancelled")
+    reasons: list[Reason] = Field(default_factory=list)
     realtime_activated: bool = Field(default=False, alias="realtimeActivated")
     tiploc: str
     crs: str | None = None
@@ -174,6 +195,9 @@ class LocationResponse(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
+    system_status: SystemStatus | None = Field(default=None, alias="systemStatus")
+    reasons: list[Reason] = Field(default_factory=list)
+
     location: StationSummary
     filter: StationFilter | None = None
     services: list[LocationService] = Field(default_factory=list)
@@ -193,6 +217,9 @@ class ServiceResponse(BaseModel):
     """Full response payload for the service information endpoint."""
 
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
+
+    system_status: SystemStatus | None = Field(default=None, alias="systemStatus")
+    reasons: list[Reason] = Field(default_factory=list)
 
     service_uid: Annotated[str, Field(alias="serviceUid")]
     run_date: _dt.date = Field(alias="runDate")

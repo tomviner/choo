@@ -58,6 +58,25 @@ choo next KGX YRK --count 10         # show 10 results
 The portal API normally returns a one-hour window from now or `--at`.
 An arrival window can include trains just before that time; it is not an arrive-by deadline.
 A date without a time starts at midnight and searches the day.
+
+### Reading a train's status
+
+- **Scheduled** is the timetable, not a prediction. **No report** means RTT
+  has not received a report for this arrival or departure.
+- **Expected** is a forecast; **Actual** is a recorded time. Delays are
+  relative to the advertised time. Times are local to Britain.
+- If RTT reports limited data, Choo ignores forecasts but keeps recorded
+  times. Forecasts before the current minute also fall back to the timetable.
+  RTT does not give a last-update time for every prediction.
+- **Cancelled** refers to this call, not necessarily the whole train. A
+  service can arrive but not depart, or start here instead. Use `choo service UID`
+  to see the affected legs. Reasons appear when supplied by RTT.
+
+With the portal API, `--json` includes `systemStatus` and `reasons`. Check
+`arrivalCancelled` and `departureCancelled` separately. For example,
+`gbttBookedDeparture` is the timetable; `realtimeDeparture` is null without
+a usable time, and `realtimeDepartureActual` distinguishes a recorded time
+from a forecast. `realtimeDepartureNoReport` preserves RTT's missing report flag.
 If the window is empty and you didn't specify a date, Choo checks tomorrow.
 For a later train today, try another `--at` or `--on today`.
 

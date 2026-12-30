@@ -1,10 +1,11 @@
 """Translate RTT NG's GB rail responses into Choo's public SDK models."""
 
-from datetime import datetime, time
+from datetime import datetime, time, timezone
+from zoneinfo import ZoneInfo
 
 import requests
 
-from .models import LocationResponse, ServiceResponse
+from .models import LocationResponse, ServiceResponse, SystemStatus
 
 
 BASE = "https://data.rtt.io/"
@@ -61,9 +62,18 @@ def _station(loc):
     )
 
 
+def _instant(value):
+    # NG accepts offsets and UTC; unqualified GB calls are UK wall times.
+    dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=ZoneInfo("Europe/London"))
+    return dt.astimezone(timezone.utc)
+
+
 def _hhmm(value):
-    # RTT reports UK local wall times for calls, including overnight services.
-    return value[11:16].replace(":", "") if value else None
+    if not value:
+        return None
+    return _instant(value).astimezone(ZoneInfo("Europe/London")).strftime("%H%M")
 
 
 def _pairs(stops):
@@ -94,49 +104,82 @@ def _metadata(item):
     )
 
 
-def _timings(data, direction):
+def _cancelled(data, direction):
+    altered = "STARTS" if direction == "arrival" else "TERMINATES"
+    return data.get("displayAs") in ("CANCELLED", "DIVERTED", altered) or bool(
+        (data.get(direction) or {}).get("isCancelled")
+    )
+
+
+def _timings(data, direction, health):
     part = data.get(direction) or {}
     suffix = direction.title()
+    cancelled = _cancelled(data, direction)
+    missing = part.get("realtimeNoReport")
     actual = part.get("realtimeActual")
-    expected = actual or part.get("realtimeForecast")
+    forecast = part.get("realtimeForecast")
     booked = part.get("scheduleAdvertised")
-    delay = part.get("realtimeAdvertisedLateness")
-    if delay is None and booked and expected:
-        delta = datetime.fromisoformat(expected) - datetime.fromisoformat(booked)
-        delay = int(delta.total_seconds() / 60)
+    expected = None
+    if not cancelled and not missing:
+        expected = actual
+        if not actual and forecast and not health.degraded:
+            if _instant(forecast) >= datetime.now(timezone.utc).replace(
+                second=0, microsecond=0
+            ):
+                expected = forecast
+    delay = None
+    if booked and expected:
+        delay = part.get("realtimeAdvertisedLateness") if actual else None
+        if delay is None:
+            delta = _instant(expected) - _instant(booked)
+            delay = int(delta.total_seconds() / 60)
     return {
+        direction + "Cancelled": cancelled,
         "gbttBooked" + suffix: _hhmm(booked),
         "realtime" + suffix: _hhmm(expected),
-        "realtime" + suffix + "Actual": bool(actual),
+        "realtime" + suffix + "Actual": bool(expected and actual),
+        "realtime" + suffix + "NoReport": missing,
         "realtimeGbtt" + suffix + "Lateness": delay,
     }
 
 
-def _event(item, station, direction):
+def _event(item, station, direction, health):
     data = item["temporalData"]
     platform = (item.get("locationMetadata") or {}).get("platform") or {}
     actual = platform.get("actual")
     display = data.get("displayAs")
-    if display in ("CANCELLED", "DIVERTED") or (data.get(direction) or {}).get(
-        "isCancelled"
-    ):
+    cancelled = _cancelled(data, direction)
+    if cancelled and display not in ("STARTS", "TERMINATES"):
         display = "CANCELLED_CALL"
+    arrival = _timings(data, "arrival", health)
+    departure = _timings(data, "departure", health)
+    selected = arrival if direction == "arrival" else departure
+    stale = health.degraded or not selected["realtime" + direction.title()]
     return dict(
+        realtimeActivated=bool(
+            arrival["realtimeArrival"] or departure["realtimeDeparture"]
+        ),
+        reasons=item.get("reasons") or [],
+        cancelReasonCode=(data.get(direction) or {}).get("cancellationReasonCode"),
         tiploc=(station["tiploc"] or [""])[0],
         crs=station["crs"],
         description=station["name"],
         displayAs=display,
-        platform=actual or platform.get("forecast") or platform.get("planned"),
-        platformConfirmed=bool(actual),
-        serviceLocation={
+        platform=None
+        if cancelled
+        else (actual or platform.get("forecast") or platform.get("planned")),
+        platformConfirmed=bool(actual and not stale),
+        serviceLocation=None
+        if stale
+        else {
             "APPROACHING": "APPR_STAT",
             "ARRIVING": "APPR_PLAT",
             "AT_PLATFORM": "AT_PLAT",
             "DEPART_PREPARING": "DEP_PREP",
             "DEPART_READY": "DEP_READY",
         }.get(data.get("status")),
-        **_timings(data, "arrival"),
-        **_timings(data, "departure"),
+        **arrival,
+        **departure,
     )
 
 
@@ -156,6 +199,7 @@ def _params(req):
 
 
 def _board(data, arrivals):
+    health = SystemStatus.model_validate(data.get("systemStatus") or {})
     query = data["query"]
     station = _station(query["location"])
     direction = "arrival" if arrivals else "departure"
@@ -176,7 +220,7 @@ def _board(data, arrivals):
             continue
         services.append(
             dict(
-                locationDetail=_event(item, station, direction),
+                locationDetail=_event(item, station, direction, health),
                 **_metadata(item),
             )
         )
@@ -185,7 +229,13 @@ def _board(data, arrivals):
         for name, key in (("from", "filterFrom"), ("to", "filterTo"))
         if query.get(key)
     }
-    return LocationResponse(location=station, filter=filters or None, services=services)
+    return LocationResponse(
+        systemStatus=health,
+        reasons=data.get("reasons") or [],
+        location=station,
+        filter=filters or None,
+        services=services,
+    )
 
 
 def location(req, token):
@@ -205,17 +255,23 @@ def service(req, token):
     )
     try:
         item = data["service"]
+        health = SystemStatus.model_validate(data.get("systemStatus") or {})
+        locations = [
+            _event(
+                stop,
+                _station(stop["location"]),
+                "departure" if stop["temporalData"].get("departure") else "arrival",
+                health,
+            )
+            for stop in item["locations"]
+        ]
         return ServiceResponse(
+            systemStatus=health,
+            reasons=item.get("reasons") or [],
             **_metadata(item),
             performanceMonitored=None,
-            locations=[
-                _event(
-                    stop,
-                    _station(stop["location"]),
-                    "departure" if stop["temporalData"].get("departure") else "arrival",
-                )
-                for stop in item["locations"]
-            ],
+            locations=locations,
+            realtimeActivated=any(loc["realtimeActivated"] for loc in locations),
         )
     except (KeyError, TypeError, AttributeError, ValueError):
         raise ResponseError("Unexpected RTT service response.") from None

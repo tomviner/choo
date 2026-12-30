@@ -142,7 +142,7 @@ class TestFormatNext:
         output = con.file.getvalue()
         assert "No trains found." in output
 
-    def test_filters_planned_cancellations(self):
+    def test_labels_planned_cancellations(self):
         svc1 = _make_location_service(plannedCancel=True, serviceUid="A11111")
         svc2 = _make_location_service(plannedCancel=False, serviceUid="B22222")
         resp = _make_location_response(
@@ -155,9 +155,9 @@ class TestFormatNext:
         format_next(con, resp)
         output = con.file.getvalue()
         assert "14:32" in output
-        # Only one marker should appear (the non-cancelled one)
+        assert "Cancelled" in output
         assert "\u2776" in output
-        assert "\u2777" not in output  # no second marker
+        assert "\u2777" in output
 
 
 class TestFormatBoard:
