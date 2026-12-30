@@ -6,7 +6,8 @@ The CLI and Python SDK share the same [client](traintimes/ng.py).
 - **Boards** query `/gb-nr/location`. Departures filter by destination;
   arrivals filter by origin. Times are local to Britain.
 - **Calling patterns** query `/gb-nr/service` with the UID and start date
-  at the origin. Use the date shown on the board for overnight trains.
+  at the origin. A null display type counts as a pass, not a passenger stop.
+  Use the date shown on the board for overnight trains.
 - **Live data** distinguishes scheduled, forecast and recorded times.
   Missing reports are not on-time predictions. Arrival and departure
   cancellations can differ at the same stop.

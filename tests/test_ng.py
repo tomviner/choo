@@ -1025,3 +1025,17 @@ def test_html_errors(api):
     api.get(BASE + "gb-nr/location", status_code=503)
     result = CliRunner().invoke(app, ["board", "PAD", "--html"])
     assert result.exit_code == 1 and not result.stdout and "503" in result.stderr
+
+
+@pytest.mark.parametrize("display", [None, "PASS"])
+def test_passing_train_is_not_a_passenger_stop(api, display):
+    temporal = dict(ITEM["temporalData"], displayAs=display, status="AT_PLATFORM")
+    stop = dict(ITEM, location=STOP, temporalData=temporal)
+    api.get(BASE + "gb-nr/location", json=dict(BOARD, services=[stop]))
+    api.get(BASE + "gb-nr/service", json={"service": dict(ITEM, locations=[stop])})
+    assert not Location("MOG", arrivals=True).get().services
+    text = run_cli("service", "A11111")
+    assert "Not a passenger stop" in text and "Plat 0" not in text
+    detail = json.loads(run_cli("service", "A11111", "--json"))["locations"][0]
+    assert detail["displayAs"] == "PASS"
+    assert not detail["platformConfirmed"] and detail["serviceLocation"] is None

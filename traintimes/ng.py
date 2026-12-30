@@ -193,14 +193,19 @@ def _event(item, station, direction, health):
     platform = metadata.get("platform") or {}
     actual = platform.get("actual")
     planned = platform.get("planned")
-    display = data.get("displayAs")
+    # RTT defines a null display type as a pass, just as on the board.
+    display = data.get("displayAs") or "PASS"
     cancelled = _cancelled(data, direction)
     if cancelled and display not in ("STARTS", "TERMINATES"):
         display = "CANCELLED_CALL"
     arrival = _timings(data, "arrival", health)
     departure = _timings(data, "departure", health)
     selected = arrival if direction == "arrival" else departure
-    stale = health.degraded or not selected["realtime" + direction.title()]
+    stale = (
+        display == "PASS"
+        or health.degraded
+        or not selected["realtime" + direction.title()]
+    )
     confirmed = bool(actual and not stale)
     return dict(
         realtimeActivated=bool(

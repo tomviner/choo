@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Identify pass-through stations even when RTT omits the stop type.
+
 ## 0.3.0 — 2026-12-30
 
 - Save journeys as HTML with station links. See reported coach counts. RTT requires a token.
