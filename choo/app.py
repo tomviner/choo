@@ -112,7 +112,8 @@ Open a station name in a supporting terminal to check National Rail.
 Or replace PAD with your station code: https://www.nationalrail.co.uk/stations/PAD/
 Wider disruption: https://www.nationalrail.co.uk/disruptions/
 
-First time? Run choo auth. For all options, run choo --help."""
+For live times, run choo auth to save a Realtime Trains token.
+For all options, run choo --help."""
     )
 
 
@@ -137,9 +138,9 @@ def _check_auth() -> str | tuple[str, str]:
     auth = get_auth()
     if auth is None:
         stderr_console().print(
-            "No API credentials found.\n"
-            "Run [bold]choo auth[/] to set up, or set CHOO_AUTH env var.\n"
-            "Register at https://api-portal.rtt.io/\n"
+            "Live times need a Realtime Trains token.\n"
+            "Get one at https://api-portal.rtt.io/ and copy it from Token Details.\n"
+            "Run [bold]choo auth[/] and paste it at the hidden prompt.\n"
             "Run choo help for examples without signing in."
         )
         raise typer.Exit(code=1)
@@ -355,9 +356,9 @@ def main(
     else:
         stderr_console().print(
             "Try choo paddington reading, or run choo help for examples.\n"
-            "Set up 'home' and 'work' for a regular commute:\n"
-            "  choo config alias.home <CRS>\n"
-            "  choo config alias.work <CRS>"
+            "Optional: save 'home' and 'work' for a regular commute:\n"
+            "  choo config alias.home HHY\n"
+            "  choo config alias.work MOG"
         )
         raise typer.Exit(code=1)
 
@@ -392,8 +393,8 @@ def choo_choo_cmd(
     else:
         stderr_console().print(
             "Set up 'home' and 'work' aliases:\n"
-            "  choo config alias.home <CRS>\n"
-            "  choo config alias.work <CRS>"
+            "  choo config alias.home HHY\n"
+            "  choo config alias.work MOG"
         )
         raise typer.Exit(code=1)
 

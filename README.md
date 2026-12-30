@@ -5,27 +5,17 @@ Use the terminal or the [Python library](#traintimes-sdk). Both ship in `choo`.
 
 [Changelog](https://github.com/tomviner/choo/blob/choo/CHANGELOG.md) · [Issues and upcoming work](https://github.com/tomviner/choo/issues) · [Releases](https://github.com/tomviner/choo/releases)
 
-**`choo`** to go to work. **`choo choo`** to come home.
+## Try Choo
 
-## What can I catch?
-
-```bash
-choo help                 # journey examples, no account needed
-choo paddington reading   # next direct trains, including reported disruption
-choo board PAD            # departures from London Paddington
-```
-
-You don't need a saved commute. Live lookups need a free Realtime Trains
-account. Choo shows train-level disruption, not station-wide alerts.
+Install with `uv tool install choo` or `pip install choo` (Python 3.10+).
+Run `choo help` for journey examples without an account.
 
 ## Get your first departure board
 
-Use Python 3.10+ and install with `uv tool install choo` or `pip install choo`.
-Upgrading from 0.1? Use `uv tool upgrade choo` or `pip install -U choo`, then
-remove any old `CHOO_AUTH` / `RTT_AUTH` overrides and run setup again.
+Live times need a free Realtime Trains account.
 
 1. Open the [Realtime Trains API portal](https://api-portal.rtt.io/).
-   Choose **Sign in with RTT**. If new, register and enter the code sent by email.
+   Choose **Sign in with RTT**. To create an account, register and enter the code sent by email.
 2. Choose **Request new token** and read the terms. The free tier is for
    personal, non-commercial use. No subscription is needed.
 3. Click the **active** token on the dashboard. Under **Token Details**, use
@@ -40,16 +30,28 @@ choo board PAD
 Prefer not to install? Run `uvx choo auth` and `uvx choo board PAD` instead.
 Use your own private token. Never share it or bundle it in a distributed app.
 
+## What can I catch?
+
+Use station names or three-letter codes. Put quotes around names with spaces.
+
+```bash
+choo paddington reading             # next direct trains
+choo "kings cross" york             # London King's Cross to York
+choo HIB WAE --on tomorrow --at 08:00  # leave High Brooms around 08:00
+```
+
+Choo shows direct services, not connections. Reported delays and cancellations
+appear automatically. [Check station notices](#check-station-notices) separately.
+
 ## Set up a commute (optional)
 
-Choo shows direct services, not connections. Try this route:
+Save two stations to use **`choo`** to go to work and **`choo choo`** to come home.
 
 ```bash
 choo config alias.home "Highbury & Islington"
 choo config alias.work Moorgate
 choo                            # next trains home → work
 choo choo                       # reverse: work → home
-choo "kings cross" york         # one-off trip, no aliases needed
 ```
 
 ## Commands
@@ -70,14 +72,13 @@ choo next KGX YRK --count 10         # show 10 results
 Journey options work before or after the route: `choo --at 08:30 pad rdg`
 and `choo pad rdg --at 08:30` ask for the same trains.
 
-The portal API normally returns a one-hour window from now or `--at`.
+Choo normally searches an hour from now or from the time you give with `--at`.
 An arrival window can include trains just before that time; it is not an arrive-by deadline.
 Dates and times use British local time, even on a computer abroad. On clock
 change days, omit `--at` or choose a time outside the skipped or repeated
 01:00–01:59 hour. A date alone starts at midnight and requests up to 23h59;
 on the long autumn day use `--at 23:00` for late trains.
 In Python, pass a timezone-aware `datetime` to `Location` for an exact instant.
-RTT NG accepts the offset.
 
 ### Reading a train's status
 
@@ -112,7 +113,7 @@ With the portal API, `--json` includes `systemStatus` and `reasons`. Check
 a usable time, and `realtimeDepartureActual` distinguishes a recorded time
 from a forecast. `realtimeDepartureNoReport` preserves RTT's missing report flag.
 `serviceType` remains `train`, `bus` or `ship`. `modeType` preserves the portal
-API detail (e.g. `REPLACEMENT_BUS`); it can be null for legacy results.
+API detail (e.g. `REPLACEMENT_BUS`); it can be null when unavailable.
 Check `isPassenger` before treating a service as a journey option.
 At each stop, `isRequestStop` is null if unknown. `callType` uses RTT's live
 restriction when supplied, otherwise the scheduled one. Cancelled calls retain
@@ -132,13 +133,13 @@ Reverse commute — next trains from `work` → `home`.
 
 ```bash
 choo choo                            # heading home
-choo choo --on friday                # Friday evening trains
+choo choo --on friday --at 17:00     # Friday evening trains
 choo choo board                      # departure board from work
 ```
 
 ### `choo board [FROM] [TO]`
 
-Departure board for a station. Same arguments as `next`, but shows all services in a table.
+Show all services in the search window as a table. Add a destination to filter the board.
 
 ```bash
 choo board "kings cross"             # all departures from King's Cross
@@ -150,7 +151,9 @@ choo board --on tomorrow             # defaults to home station
 
 ### `choo service UID`
 
-Full calling pattern for a service. Get the UID from `board` output.
+To see every stop, copy the train’s UID from the last column of `choo board`.
+For example, if the board shows `C41053`, run `choo service C41053`.
+Use `--on` for the date the service starts, which can differ from your boarding date.
 Where RTT advertises a split or join, look for **Splits here** or **Joins
 here** at the stop. Check the destination on your coach before boarding:
 Choo doesn't know which coaches go where. These are advertised arrangements,
@@ -158,14 +161,9 @@ not live confirmation. Altered or cancelled calls don't show this advice.
 The SDK's `loc.public_associations` (JSON: `publicAssociations`) lists the
 advertised RTT join/divide types, even if the call was later cancelled.
 
-```bash
-choo service C41053
-choo service C41053 --on 2026-03-16
-```
-
 ### `choo config`
 
-Get/set configuration, like `git config`.
+Save a shortcut or change how many trains you see.
 
 ```bash
 choo config alias.home "Highbury & Islington"   # set station alias
@@ -223,48 +221,31 @@ Stations can be specified as:
 | Variable | Description |
 |----------|-------------|
 | `CHOO_AUTH` | RTT portal refresh token (no Bearer prefix) |
-| `RTT_AUTH` | Fallback for CHOO_AUTH; remove old user:password values |
+| `RTT_AUTH` | Refresh token used if `CHOO_AUTH` is unset |
 | `CHOO_ALIAS_*` | Station aliases (e.g., `CHOO_ALIAS_HOME=HHY`) |
 
-## Realtime Trains: what's changed?
+Both token variables take precedence over the file saved by `choo auth`.
 
-RTT has closed the old public API. A portal token uses the new API for
-both boards and service details. Old username/password overrides still
-select the retired endpoint; remove them before running `choo auth`.
-[Compare the old and new APIs and see what Choo uses](https://github.com/tomviner/choo/blob/choo/RTT.md).
+## Check station notices
 
-## Why just one data source?
+A train can be running even when a station entrance is closed. Choo shows
+train-level disruption from [Realtime Trains](https://github.com/tomviner/choo/blob/choo/RTT.md),
+not station-wide alerts.
 
-[RTT NG](https://realtimetrains.github.io/api-specification/) can supply
-delay and cancellation reasons alongside train times. Choo shows those
-reasons without another account. It is **not** a station alert service.
-
-[Darwin's public board](https://realtime.nationalrail.co.uk/LDBWS/static/ldbws.json)
-also defines station-wide messages (`nrccMessages`) and ad hoc alerts.
-For example, a station closure might affect passengers even if a train
-is running. In terminals that support links, open either station name in
-a journey or board heading to check National Rail for local notices and
-access information. Otherwise replace the code in
-[www.nationalrail.co.uk/stations/PAD/](https://www.nationalrail.co.uk/stations/PAD/).
-Check [wider disruption](https://www.nationalrail.co.uk/disruptions/) too.
-Choo neither downloads nor caches these notices. Check the dates on the
-page for your journey; a quiet board is not an all-clear.
+In terminals that support links, open a station name in the journey or board
+heading for National Rail notices and access information. Otherwise replace
+`PAD` in [www.nationalrail.co.uk/stations/PAD/](https://www.nationalrail.co.uk/stations/PAD/)
+with your station code. Check [wider disruption](https://www.nationalrail.co.uk/disruptions/) too.
 
 In Python, `traintimes.sdk.station_url(board.location.crs)` builds the same
 link without a network request, returning `None` without a three-letter code.
-
-Adding Darwin would require separate credentials, a Rail Data Marketplace
-subscription and [National Rail's terms and attribution](https://www.nationalrail.co.uk/developers/darwin-data-feeds/).
-The published free threshold of five million requests per four-week railway
-period is stated for SOAP, not a guarantee for JSON. Until JSON limits are
-confirmed and station alerts justify extra setup, Choo stays with RTT.
 
 ## traintimes SDK
 
 Install `choo` into your Python environment and run `choo auth` first.
 The SDK translates [Realtime Trains NG](https://realtimetrains.github.io/api-specification/)
-boards and service details into Pydantic models. Some legacy fields are not
-provided by NG. Use the service’s run date, especially around midnight.
+boards and service details into Pydantic models. Use the service’s run date,
+especially around midnight.
 
 ```python
 from traintimes.sdk import Location, Service
@@ -283,7 +264,7 @@ if response.services:
 ```
 
 Catch `traintimes.sdk.ResponseError` around `.get()` to handle network
-failures and unexpected responses on both NG and legacy v1. A failed lookup
+failures and unexpected responses. A failed lookup
 is different from an empty board: don't tell passengers there are no trains
 when the data is unavailable.
 
@@ -333,7 +314,7 @@ a live station and service lookup. These count towards your quota.
 
 ### 0.2.0 — 2026-12-29
 
-- Switch to Realtime Trains portal tokens. Upgrading from 0.1? Remove old credential overrides and run `choo auth` again. The CLI and SDK share the saved token.
+- Switch to Realtime Trains portal tokens. The CLI and SDK share the saved token.
 - Search arrivals at the destination rather than the origin. Fix station name and commute alias handling.
 
 ### 0.1.4 — 2026-04-01

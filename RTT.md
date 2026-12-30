@@ -1,19 +1,15 @@
 # What Choo uses from Realtime Trains
 
-**Choo 0.2.5 · 30 December 2026.** Both the CLI and Python library use RTT NG
-with a portal token. RTT [closed its public v1 API](https://github.com/realtimetrains/api-specification#api-transition).
-If you used 0.1, unset old `CHOO_AUTH` and `RTT_AUTH` overrides and run
-`choo auth`. A username/password pair still selects the old URL for
-compatibility; Choo never falls back to it when NG fails.
+The CLI and Python library use a Realtime Trains portal token for both
+boards and service details. Run `choo auth` to verify and save it.
+RTT [closed its public v1 API](https://github.com/realtimetrains/api-specification#api-transition).
+Choo never falls back to v1 if a live lookup fails.
 
-## What changed for passengers?
+## What does the board tell me?
 
-- **Arriving at the right station.** Both APIs support route filters.
-  [Choo 0.1.4](https://github.com/tomviner/choo/blob/v0.1.4/traintimes/sdk.py)
-  asked for arrivals at the origin. For `choo HIB WAE --arrivals --at 11:00`,
-  Choo now queries Waterloo East with High Brooms as the origin filter.
-  That's a Choo fix, not a new RTT capability. NG accepts offset-aware
-  times and time windows; this search is not an arrive-by guarantee.
+- **When will I arrive?** `choo HIB WAE --arrivals --at 11:00` searches
+  arrivals at London Waterloo East from High Brooms around 11:00.
+  It does not guarantee arrival by 11:00.
 - **Can I trust the board?** Both APIs have live times, missing reports,
   platform information and cancellations. NG separates the timetable, forecast
   and recorded event and reports feed health. Choo suppresses unreliable

@@ -4,6 +4,8 @@ Passenger and Python API changes, newest first. [Open issues](https://github.com
 
 ## Unreleased
 
+- Start with offline examples, then follow the setup steps for a live board or a direct journey. The CLI explains where to get a token when none is configured.
+
 ## 0.2.5 — 2026-12-30
 
 - See whether you're boarding a train, a replacement bus or a scheduled bus. Boards mark non-passenger services and show advertised destinations (origins for arrivals).
@@ -36,7 +38,7 @@ Passenger and Python API changes, newest first. [Open issues](https://github.com
 
 ## 0.2.0 — 2026-12-29
 
-- Switch to Realtime Trains portal tokens. Upgrading from 0.1? Remove old credential overrides and run `choo auth` again. The CLI and SDK share the saved token.
+- Switch to Realtime Trains portal tokens. The CLI and SDK share the saved token.
 - Search arrivals at the destination rather than the origin. Fix station name and commute alias handling.
 
 ## 0.1.4 — 2026-04-01

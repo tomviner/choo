@@ -103,7 +103,9 @@ def test_no_auth(monkeypatch, tmp_path):
     monkeypatch.setattr("choo.config._config_dir", lambda: tmp_path / "choo")
     result = runner.invoke(app, ["next", "HIB", "MOG"])
     assert result.exit_code == 1
-    assert "choo auth" in result.output.lower() or "CHOO_AUTH" in result.output
+    assert "choo auth" in result.output.lower()
+    assert "Token Details" in result.output
+    assert "choo help" in result.output
     assert "api-portal.rtt.io" in result.output
 
 

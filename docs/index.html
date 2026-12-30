@@ -81,60 +81,40 @@
   td:first-child { font-family: 'JetBrains Mono', 'Fira Code', monospace; }
   tr:last-child td { border-bottom: none; }
   code { font-family: 'JetBrains Mono', 'Fira Code', monospace; font-size: 0.9em; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
-  @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } body { padding: 1rem; } pre { font-size: 11px; } }
-  .card {
-    background: var(--card);
-    border-left: 3px solid;
-    padding: 12px;
-    border-radius: 0 8px 8px 0;
-  }
-  .card h4 { font-size: 12px; font-weight: 600; margin-bottom: 4px; }
-  .card p { color: var(--muted); font-size: 12px; }
-  .footer {
-    margin-top: 3rem;
-    padding-top: 1.5rem;
-    border-top: 1px solid var(--border);
-    text-align: center;
-    color: var(--dim);
-    font-size: 0.85rem;
-  }
-  .footer a { color: var(--blue); text-decoration: none; }
+  @media (max-width: 600px) { body { padding: 1rem; } pre { font-size: 12px; padding: 12px; } }
+  .footer { margin-top: 3rem; color: var(--muted); font-size: .85rem; }
+  .footer a { color: var(--blue); }
 </style>
 </head>
 <body>
 
 <h1>choo <span>🚂</span></h1>
 <p class="tagline">UK train times from your terminal</p>
-<p style="text-align:center;color:var(--green);font-size:1.1rem;margin-bottom:0.25rem;"><code style="color:var(--green);font-size:1.1rem;">choo</code> to go to work. <code style="color:var(--green);font-size:1.1rem;">choo choo</code> to come home.</p>
 <div class="install">
   <code>uv tool install choo</code>
   <a href="https://pypi.org/project/choo/">pypi.org/project/choo</a>
 </div>
 
-<h2>Which train can I catch?</h2>
-<p>Run <code>choo help</code> for journey examples before signing in.
-After setup, try <code>choo paddington reading</code>. Reported delays and
-cancellations appear automatically. Building something?
-<a style="color:var(--blue)" href="https://github.com/tomviner/choo#traintimes-sdk">Use the Python library</a> in the same package.</p>
+<p>Requires Python 3.10+. With pip, run <code>pip install choo</code>.
+Run <code>choo help</code> for examples without an account.
+You can also <a style="color:var(--blue)" href="https://github.com/tomviner/choo#traintimes-sdk">use Choo from Python</a>.</p>
 <h2>Get your first departure board</h2>
 <p>Open the <a style="color:var(--blue)" href="https://api-portal.rtt.io/">Realtime Trains API portal</a>.
 Sign in with RTT, or register and verify your email. Choose <strong>Request new token</strong>
 (free for personal, non-commercial use). Open the active token and use
 <strong>Copy</strong> in Token Details. Paste it at the hidden prompt, not the ID or your password.</p>
-<p style="margin:1em 0;color:var(--muted)">Already installed? Run <code>uv tool upgrade choo</code>
-or <code>pip install -U choo</code>. Unset old CHOO_AUTH or RTT_AUTH values first.</p>
-<pre>
-<span style="color:var(--muted);">$</span> choo auth                          <span style="color:var(--dim);"># verify and save your private token</span>
-<span style="color:var(--muted);">$</span> choo board PAD                     <span style="color:var(--dim);"># London Paddington departures</span>
-</pre>
+<pre>choo auth
+choo board PAD</pre>
+<h2>Which train can I catch?</h2>
+<p>Try a direct journey using names or three-letter station codes. Quote names with spaces.
+Reported delays and cancellations appear automatically. Choo doesn’t plan connections.</p>
+<pre>choo paddington reading
+choo "kings cross" york
+choo HIB WAE --on tomorrow --at 08:00</pre>
 <h2>Set up a direct commute (optional)</h2>
-<pre>
-<span style="color:var(--muted);">$</span> choo config alias.home "Highbury &amp; Islington"   <span style="color:var(--dim);"># save your home station</span>
-<span style="color:var(--muted);">$</span> choo config alias.work "Moorgate"          <span style="color:var(--dim);"># save your work station</span>
-<span style="color:var(--muted);">$</span> choo                                <span style="color:var(--dim);"># next trains home → work</span>
-<span style="color:var(--muted);">$</span> choo choo                            <span style="color:var(--dim);"># reverse: work → home</span>
-</pre>
+<p>Save two stations to use <code>choo</code> to go to work and <code>choo choo</code> to come home.</p>
+<pre>choo config alias.home HHY
+choo config alias.work MOG</pre>
 
 <h2>Reading the board</h2>
 <p><strong>Scheduled</strong> is a timetable, not a promise.
@@ -149,51 +129,21 @@ If <code>choo service UID</code> says <strong>Splits here</strong>,
 check your coach’s destination before boarding. <strong>Set down only</strong>
 means you can’t board there; <strong>Pick up only</strong> means you can’t get off.</p>
 <p><strong>Cancelled</strong> can apply to just one stop or one leg.
-Use <code>choo service UID</code> to see where the train starts or stops early.
+Copy the UID from the last column of <code>choo board</code> and run <code>choo service UID</code> to see where the train starts or stops early.
 Reasons appear when supplied by RTT.</p>
 <p>Station-wide alerts aren’t included. In supporting terminals, open a
 station name in the heading for National Rail notices and access information,
 or replace PAD in <a style="color:var(--blue)" href="https://www.nationalrail.co.uk/stations/PAD/">www.nationalrail.co.uk/stations/PAD/</a>.
 Check <a style="color:var(--blue)" href="https://www.nationalrail.co.uk/disruptions/">wider disruption</a> before travelling.</p>
 
-<h2>Commands</h2>
-
-<div class="section">
-<pre><span style="color:var(--green);font-weight:700;">choo</span>                                          <span style="color:var(--dim);">│ = next home work (bare default)</span>
-<span style="color:var(--green);font-weight:700;">choo</span> <span style="color:var(--purple);">--on tomorrow</span>                             <span style="color:var(--dim);">│ bare default accepts all next flags</span>
-<span style="color:var(--green);font-weight:700;">choo</span> <span style="color:var(--blue);">FROM TO</span>                                  <span style="color:var(--dim);">│ choo home work (implicit next)</span>
-<span style="color:var(--green);font-weight:700;">choo choo</span>                                      <span style="color:var(--dim);">│ = next work home (reverse commute!)</span>
-<span style="color:var(--green);font-weight:700;">choo choo board</span>                                <span style="color:var(--dim);">│ = board work home (departure board)</span>
-│
-├─ <span style="color:var(--pink);font-weight:700;">next</span>                                          <span style="color:var(--dim);">│ = next home work</span>
-│  <span style="color:var(--pink);font-weight:700;">next</span> <span style="color:var(--blue);">FROM</span>                                     <span style="color:var(--dim);">│ TO defaults to work alias</span>
-│  <span style="color:var(--pink);font-weight:700;">next</span> <span style="color:var(--blue);">FROM TO</span>                                 <span style="color:var(--dim);">│ choo next paddington reading</span>
-│  <span style="color:var(--pink);font-weight:700;">next</span> <span style="color:var(--blue);">FROM TO</span> <span style="color:var(--purple);">--at HH:MM</span>                     <span style="color:var(--dim);">│ choo next paddington reading --at 14:30</span>
-│  <span style="color:var(--pink);font-weight:700;">next</span> <span style="color:var(--blue);">FROM TO</span> <span style="color:var(--purple);">--on DATE</span>                       <span style="color:var(--dim);">│ choo next "kings cross" york --on tomorrow</span>
-│  <span style="color:var(--pink);font-weight:700;">next</span> <span style="color:var(--blue);">FROM TO</span> <span style="color:var(--purple);">--count N</span>                       <span style="color:var(--dim);">│ default: 5 (configurable)</span>
-│  <span style="color:var(--pink);font-weight:700;">next</span> <span style="color:var(--blue);">FROM TO</span> <span style="color:var(--purple);">--arrivals</span>                      <span style="color:var(--dim);">│ arrivals at TO, filtered by FROM</span>
-│  <span style="color:var(--pink);font-weight:700;">next</span> <span style="color:var(--blue);">FROM TO</span> <span style="color:var(--purple);">--json</span>                           <span style="color:var(--dim);">│</span>
-│
-├─ <span style="color:var(--yellow);font-weight:700;">board</span>                                         <span style="color:var(--dim);">│ = board home</span>
-│  <span style="color:var(--yellow);font-weight:700;">board</span> <span style="color:var(--blue);">FROM</span>                                    <span style="color:var(--dim);">│ choo board "kings cross"</span>
-│  <span style="color:var(--yellow);font-weight:700;">board</span> <span style="color:var(--blue);">FROM TO</span>                                <span style="color:var(--dim);">│ choo board "kings cross" york (filtered)</span>
-│  <span style="color:var(--yellow);font-weight:700;">board</span> <span style="color:var(--blue);">FROM</span> <span style="color:var(--purple);">--at --on --arrivals --json</span>       <span style="color:var(--dim);">│ same flags as next</span>
-│
-├─ <span style="color:var(--blue);font-weight:700;">service</span> <span style="color:var(--blue);">UID</span>                                  <span style="color:var(--dim);">│ choo service C41053</span>
-│  <span style="color:var(--blue);font-weight:700;">service</span> <span style="color:var(--blue);">UID</span> <span style="color:var(--purple);">--on DATE --json</span>                <span style="color:var(--dim);">│</span>
-│
-├─ <span style="color:var(--orange);font-weight:700;">config</span>                                        <span style="color:var(--dim);">│ list all config (like git config)</span>
-│  <span style="color:var(--orange);font-weight:700;">config</span> <span style="color:var(--blue);">KEY</span>                                    <span style="color:var(--dim);">│ get a value</span>
-│  <span style="color:var(--orange);font-weight:700;">config</span> <span style="color:var(--blue);">KEY VALUE</span>                              <span style="color:var(--dim);">│ set a value</span>
-│  <span style="color:var(--orange);font-weight:700;">config</span> <span style="color:var(--purple);">--unset</span> <span style="color:var(--blue);">KEY</span>                           <span style="color:var(--dim);">│ remove a key</span>
-│
-├─ <span style="color:var(--purple);font-weight:700;">auth</span>                                          <span style="color:var(--dim);">│ guided credential setup</span>
-│
-└─ <span style="color:var(--cyan);font-weight:700;">stations</span>
-   <span style="color:var(--cyan);font-weight:700;">stations update</span>                               <span style="color:var(--dim);">│ fetch fresh data from GitHub</span>
-   <span style="color:var(--cyan);font-weight:700;">stations list</span>                                 <span style="color:var(--dim);">│ show count of loaded stations</span>
-</pre>
-</div>
+<h2>More journeys to try</h2>
+<p>Use <code>--arrivals</code> for trains arriving around a time, not necessarily by it. Times are local to Britain.</p>
+<pre>choo board PAD --arrivals
+choo HIB WAE --arrivals --at 11:00
+choo KGX YRK --on friday --count 3
+choo board "kings cross" york</pre>
+<p>Run <code>choo --help</code> for all commands or open the
+<a style="color:var(--blue)" href="https://github.com/tomviner/choo#commands">command reference</a>.</p>
 
 <h2>Config Keys</h2>
 <table>
@@ -209,35 +159,9 @@ Check <a style="color:var(--blue)" href="https://www.nationalrail.co.uk/disrupti
   Env var overrides: <code>CHOO_ALIAS_HOME=HHY</code>, <code>CHOO_AUTH</code> (private RTT refresh token)
 </p>
 
-<h2>Smart Behaviours</h2>
-<div class="grid">
-  <div class="card" style="border-color:var(--green);">
-    <h4 style="color:var(--green);">choo choo = come home</h4>
-    <p>Reverses home/work. Next trains from work → home.</p>
-  </div>
-  <div class="card" style="border-color:var(--yellow);">
-    <h4 style="color:var(--yellow);">Late night → tomorrow</h4>
-    <p>No services in the current window? Choo checks tomorrow unless you specified a date.</p>
-  </div>
-  <div class="card" style="border-color:var(--blue);">
-    <h4 style="color:var(--blue);">Fuzzy station names</h4>
-    <p>2,610 stations. "kings cross" → KGX. "paddington" → PAD.</p>
-  </div>
-  <div class="card" style="border-color:var(--pink);">
-    <h4 style="color:var(--pink);">Defaults everywhere</h4>
-    <p>Bare choo = next home work. Bare board = board home. Now is default time.</p>
-  </div>
-</div>
-
-<h2>Station Input</h2>
-<table>
-  <thead><tr><th>Input</th><th>Type</th><th>Example</th></tr></thead>
-  <tbody>
-    <tr><td style="color:var(--blue);">home</td><td>Alias</td><td style="color:var(--muted);">Resolved from config/env</td></tr>
-    <tr><td style="color:var(--blue);">KGX</td><td>CRS code</td><td style="color:var(--muted);">3 uppercase letters → passthrough</td></tr>
-    <tr><td style="color:var(--blue);">"kings cross"</td><td>Fuzzy name</td><td style="color:var(--muted);">Matched against 2,610 stations</td></tr>
-  </tbody>
-</table>
+<h2>No trains in the next hour?</h2>
+<p>Unless you give a date, Choo checks tomorrow when the search window is empty.
+For later trains today, try <code>choo HIB WAE --on today --at 17:00</code>.</p>
 
 <div class="footer">
   <p>
