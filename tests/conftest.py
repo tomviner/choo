@@ -7,6 +7,6 @@ import pytest
 def isolated_config(request, monkeypatch, tmp_path):
     if request.module.__name__.endswith("test_sdk_integration"):
         return
-    monkeypatch.setattr("choo.config._config_dir", lambda: tmp_path / "choo")
+    monkeypatch.setattr("choo.config.user_config_dir", lambda app: str(tmp_path / app))
     monkeypatch.delenv("CHOO_AUTH", raising=False)
     monkeypatch.delenv("RTT_AUTH", raising=False)
