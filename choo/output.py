@@ -116,13 +116,14 @@ def format_notices(console, response):
         console.print(Text(_reasons(response.reasons)))
 
 
-def _dest_name(service: LocationService) -> str:
-    """Get destination name from LocationService."""
-    if service.destination:
-        return service.destination[0].description
-    if service.location_detail.destination:
-        return service.location_detail.destination[0].description
-    return ""
+def _names(stops) -> str:
+    return " / ".join(dict.fromkeys(stop.description for stop in stops))
+
+
+def _endpoints(service: LocationService, arrivals: bool) -> str:
+    if arrivals:
+        return _names(service.origin or service.location_detail.origin)
+    return _names(service.destination or service.location_detail.destination)
 
 
 def format_next(
@@ -160,6 +161,8 @@ def format_next(
         line.append_text(status)
         if countdown:
             line.append(f" ({countdown})")
+        if names := _endpoints(svc, arrivals):
+            line.append(" · from " if arrivals else " · to ").append(names)
         if evt.reasons:
             line.append(" — " + _reasons(evt.reasons))
         console.print(line)
@@ -182,10 +185,7 @@ def format_board(console: Console, response: LocationResponse, arrivals=False) -
     for svc in response.services:
         evt = svc.location_detail
         dep, status, timed = _call(evt, arrivals, svc.planned_cancel)
-        dest = _dest_name(svc)
-        if arrivals:
-            origins = svc.origin or evt.origin
-            dest = origins[0].description if origins else ""
+        dest = _endpoints(svc, arrivals)
         timed = timed and svc.is_passenger
         plat = _platform(evt, timed, response.system_status)
         if mode := _mode(svc):
@@ -207,8 +207,8 @@ def format_board(console: Console, response: LocationResponse, arrivals=False) -
 
 def format_service(console: Console, response: ServiceResponse) -> None:
     """Full calling pattern display."""
-    origin = response.origin[0].description if response.origin else "?"
-    dest = response.destination[0].description if response.destination else "?"
+    origin = _names(response.origin) or "?"
+    dest = _names(response.destination) or "?"
     console.print(Text(f"{origin} \u2192 {dest}", style="bold"))
 
     if mode := _mode(response):

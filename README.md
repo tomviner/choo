@@ -85,6 +85,9 @@ RTT NG accepts the offset; legacy v1 cannot tell the repeated hours apart.
   has not received a report for this arrival or departure.
 - **Expected** is a forecast; **Actual** is a recorded time. Delays are
   relative to the advertised time. Times are local to Britain.
+- **to** shows the advertised destination, which may be beyond your stop.
+  Arrivals show **from** instead. A slash separates multiple destinations
+  or origins. Check the carriage indicators before boarding a dividing train.
 - **Replacement bus** and **Scheduled bus** are distinct from trains. If
   RTT only says **Bus**, Choo does not guess which. **Not for passengers**
   means you cannot board; no platform or countdown is shown for that service.

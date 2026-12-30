@@ -585,3 +585,23 @@ def test_passenger_mode(api, mode, kind, passenger, label):
         api.get(BASE + "gb-nr/location", json=dict(BOARD, services=[item]))
         text = run_cli("next", "HHY", "MOG", "--arrivals")
         assert label in text and "Cancelled" in text
+
+
+def test_train_with_multiple_advertised_endpoints(api):
+    def pair(name):
+        return {"location": {"description": name}, "temporalData": {}}
+
+    item = dict(
+        ITEM,
+        origin=[pair("Ely"), pair("Kings Lynn")],
+        destination=[pair("Brighton"), pair("Hove"), pair("Hove")],
+        temporalData=dict(displayAs="CALL", departure=DEP, arrival=ARR),
+    )
+    api.get(BASE + "gb-nr/location", json=dict(BOARD, services=[item]))
+    api.get(BASE + "gb-nr/service", json={"service": dict(item, locations=[])})
+    for cmd in ("next", "board"):
+        dep = run_cli(cmd, "HHY", "MOG")
+        arr = run_cli(cmd, "HHY", "MOG", "--arrivals")
+        assert "Brighton / Hove" in dep and dep.count("Hove") == 1
+        assert "Ely / Kings Lynn" in arr
+    assert "Ely / Kings Lynn → Brighton / Hove" in run_cli("service", "A11111")

@@ -400,3 +400,12 @@ def test_non_passenger_bus_offers_no_boarding_advice():
     text = console.file.getvalue()
     assert "Bus — Not for passengers" in text
     assert "Plat 7" not in text and "15m" not in text
+
+
+def test_next_without_advertised_destination():
+    console = _console()
+    format_next(
+        console, _make_location_response([_make_location_service(destination=[])])
+    )
+    text = console.file.getvalue()
+    assert "14:32" in text and " · to " not in text
