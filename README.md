@@ -174,6 +174,24 @@ Stations can be specified as:
 | `RTT_AUTH` | Fallback for CHOO_AUTH; legacy user:password selects v1 only |
 | `CHOO_ALIAS_*` | Station aliases (e.g., `CHOO_ALIAS_HOME=HHY`) |
 
+## Why just one data source?
+
+[RTT NG](https://realtimetrains.github.io/api-specification/) can supply
+delay and cancellation reasons alongside train times. Choo shows those
+reasons without another account. It is **not** a station alert service.
+
+[Darwin's public board](https://realtime.nationalrail.co.uk/LDBWS/static/ldbws.json)
+also defines station-wide messages (`nrccMessages`) and ad hoc alerts.
+For example, a station closure might affect passengers even if a train
+is running. Check [National Rail](https://www.nationalrail.co.uk/status-and-disruptions/)
+for wider disruption.
+
+Adding Darwin would require separate credentials, a Rail Data Marketplace
+subscription and [National Rail's terms and attribution](https://www.nationalrail.co.uk/developers/darwin-data-feeds/).
+The published free threshold of five million requests per four-week railway
+period is stated for SOAP, not a guarantee for JSON. Until JSON limits are
+confirmed and station alerts justify extra setup, Choo stays with RTT.
+
 ## traintimes SDK
 
 Install `choo` into your Python environment and run `choo auth` first.
