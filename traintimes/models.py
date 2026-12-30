@@ -125,6 +125,9 @@ class LocationEvent(BaseModel):
 
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
 
+    public_associations: list[str] = Field(
+        default_factory=list, alias="publicAssociations"
+    )
     arrival_cancelled: bool = Field(default=False, alias="arrivalCancelled")
     departure_cancelled: bool = Field(default=False, alias="departureCancelled")
     reasons: list[Reason] = Field(default_factory=list)

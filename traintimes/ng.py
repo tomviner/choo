@@ -155,6 +155,22 @@ def _timings(data, direction, health):
     }
 
 
+def _public_associations(item):
+    """Only advertised joins and divides, not stock workings or formations."""
+    kinds = []
+    for link in item.get("associatedServices") or []:
+        data = link.get("associationData") or {}
+        kind = data.get("associationType")
+        if data.get("isPublic") is True and kind in (
+            "DIVIDE_FROM",
+            "DIVIDE_INTO",
+            "JOIN_FROM",
+            "JOIN_INTO",
+        ):
+            kinds.append(kind)
+    return list(dict.fromkeys(kinds))
+
+
 def _event(item, station, direction, health):
     data = item["temporalData"]
     platform = (item.get("locationMetadata") or {}).get("platform") or {}
@@ -174,6 +190,7 @@ def _event(item, station, direction, health):
             arrival["realtimeArrival"] or departure["realtimeDeparture"]
         ),
         reasons=item.get("reasons") or [],
+        publicAssociations=_public_associations(item),
         cancelReasonCode=(data.get(direction) or {}).get("cancellationReasonCode"),
         tiploc=(station["tiploc"] or [""])[0],
         crs=station["crs"],

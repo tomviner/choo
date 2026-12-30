@@ -205,6 +205,17 @@ def format_board(console: Console, response: LocationResponse, arrivals=False) -
     console.print(table)
 
 
+def _portion_notice(loc: LocationEvent) -> str:
+    if loc.display_as != "CALL" or loc.arrival_cancelled or loc.departure_cancelled:
+        return ""
+    labels = []
+    if any(kind.startswith("DIVIDE_") for kind in loc.public_associations):
+        labels.append("Splits here — check your coach")
+    if any(kind.startswith("JOIN_") for kind in loc.public_associations):
+        labels.append("Joins here")
+    return "; ".join(labels)
+
+
 def format_service(console: Console, response: ServiceResponse) -> None:
     """Full calling pattern display."""
     origin = _names(response.origin) or "?"
@@ -244,6 +255,8 @@ def format_service(console: Console, response: ServiceResponse) -> None:
             line.append_text(status)
             if timed:
                 line.append(_progress(loc, arrivals))
+        if response.is_passenger and (notice := _portion_notice(loc)):
+            line.append(" — " + notice, style="bold")
         console.print(line)
 
 

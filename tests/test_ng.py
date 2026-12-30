@@ -605,3 +605,53 @@ def test_train_with_multiple_advertised_endpoints(api):
         assert "Brighton / Hove" in dep and dep.count("Hove") == 1
         assert "Ely / Kings Lynn" in arr
     assert "Ely / Kings Lynn → Brighton / Hove" in run_cli("service", "A11111")
+
+
+def association(kind, public=True):
+    return {"associationData": {"associationType": kind, "isPublic": public}}
+
+
+@pytest.mark.parametrize(
+    "kind,label",
+    [
+        ("DIVIDE_INTO", "Splits here"),
+        ("DIVIDE_FROM", "Splits here"),
+        ("JOIN_INTO", "Joins here"),
+        ("JOIN_FROM", "Joins here"),
+    ],
+)
+def test_advertised_association(api, kind, label):
+    stop = dict(
+        ITEM,
+        location=STOP,
+        associatedServices=[
+            association(kind),
+            association(kind),
+            association("FORM_FROM"),
+            association("JOIN_INTO", False),
+            association("DIVIDE_INTO", "false"),
+            association("DIVIDE_FROM", None),
+            {},
+            {"associationData": None},
+        ],
+    )
+    api.get(BASE + "gb-nr/service", json={"service": dict(ITEM, locations=[stop])})
+    result = run_cli("service", "A11111")
+    assert result.count(label) == 1
+    assert ("check your coach" in result) == kind.startswith("DIVIDE")
+    detail = json.loads(run_cli("service", "A11111", "--json"))["locations"][0]
+    assert detail["publicAssociations"] == [kind]
+
+
+@pytest.mark.parametrize(
+    "display", ["CANCELLED", "DIVERTED", "TERMINATES", "STARTS", "PASS"]
+)
+def test_no_split_advice_for_altered_or_passing_calls(api, display):
+    stop = dict(
+        ITEM,
+        location=STOP,
+        associatedServices=[association("DIVIDE_INTO")],
+        temporalData=dict(ITEM["temporalData"], displayAs=display),
+    )
+    api.get(BASE + "gb-nr/service", json={"service": dict(ITEM, locations=[stop])})
+    assert "Splits" not in run_cli("service", "A11111")

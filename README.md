@@ -148,6 +148,12 @@ choo board --on tomorrow             # defaults to home station
 ### `choo service UID`
 
 Full calling pattern for a service. Get the UID from `board` output.
+Where RTT advertises a split or join, look for **Splits here** or **Joins
+here** at the stop. Check the destination on your coach before boarding:
+Choo doesn't know which coaches go where. These are advertised arrangements,
+not live confirmation. Altered or cancelled calls don't show this advice.
+The SDK's `loc.public_associations` (JSON: `publicAssociations`) lists the
+advertised RTT join/divide types, even if the call was later cancelled.
 
 ```bash
 choo service C41053
