@@ -331,3 +331,41 @@ def test_bad_default_count_does_not_replace_saved_value(api):
     result = CliRunner().invoke(app, ["config", "next.count", "0"])
     assert result.exit_code == 2
     assert run_cli("config", "next.count").strip() == "3"
+
+
+@pytest.mark.parametrize("command", ["board", "next"])
+@pytest.mark.parametrize("fallback", ["trains", "empty", "failed"])
+def test_tomorrow_does_not_silence_current_disruption(api, command, fallback):
+    today = dict(
+        BOARD,
+        services=[],
+        systemStatus={"rttCore": "DEGRADED"},
+        reasons=[{"type": "CANCEL", "shortText": "Line blocked"}],
+    )
+    tomorrow = {
+        "trains": {"json": BOARD},
+        "empty": {"status_code": 204},
+        "failed": {"status_code": 503},
+    }[fallback]
+    api.get(BASE + "gb-nr/location", [{"json": today}, tomorrow])
+    result = CliRunner().invoke(app, [command, "HHY", "MOG", "--arrivals", "--json"])
+    assert result.exit_code == 0
+    data = json.loads(result.stdout)
+    if fallback == "trains":
+        assert data["services"] and not data["reasons"]
+        assert "Line blocked" in result.stderr and "RTT data limited" in result.stderr
+        assert result.stderr.index("Line blocked") < result.stderr.index("Showing")
+    else:
+        assert not data["services"]
+        assert data["reasons"][0]["shortText"] == "Line blocked"
+        assert data["systemStatus"]["rttCore"] == "DEGRADED"
+        assert ("Could not check tomorrow" in result.stderr) == (fallback == "failed")
+
+
+def test_tomorrow_warnings_stay_with_their_window(api):
+    limited = dict(BOARD, services=[], systemStatus={"rttCore": "DEGRADED"})
+    api.get(BASE + "gb-nr/location", [{"status_code": 204}, {"json": limited}])
+    result = CliRunner().invoke(app, ["board", "HHY"])
+    assert result.exit_code == 0
+    assert "tomorrow" in result.stderr and "RTT data limited" in result.stderr
+    assert "RTT data limited" not in result.stdout

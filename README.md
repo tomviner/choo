@@ -91,6 +91,9 @@ With the portal API, `--json` includes `systemStatus` and `reasons`. Check
 a usable time, and `realtimeDepartureActual` distinguishes a recorded time
 from a forecast. `realtimeDepartureNoReport` preserves RTT's missing report flag.
 If the window is empty and you didn't specify a date, Choo checks tomorrow.
+If tomorrow has trains, Choo prints any warnings for the original window
+to stderr before switching. Otherwise it keeps the original board, telling
+you if the second lookup failed. JSON always describes just the board shown.
 For a later train today, try another `--at` or `--on today`.
 
 ### `choo choo`

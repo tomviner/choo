@@ -23,9 +23,16 @@ from choo.config import (
     get_default_count,
     save_token,
 )
-from choo.output import format_board, format_next, format_service, stderr_console
+from choo.output import (
+    format_board,
+    format_next,
+    format_notices,
+    format_service,
+    stderr_console,
+)
 from choo.resolve import AmbiguousStation, StationNotFound, resolve_station
 from choo.stations import load_stations
+from traintimes.models import LocationResponse
 from traintimes.ng import exchange
 from traintimes.sdk import Location, ResponseError, Service, station_url
 
@@ -220,6 +227,45 @@ def _print_interpretation(
     con.print(parts)
 
 
+def _lookup(
+    from_crs: str,
+    to_crs: str | None,
+    at: str | None,
+    on: str | None,
+    arrivals: bool,
+) -> LocationResponse:
+    when = _build_when(at, on)
+    _print_interpretation(from_crs, to_crs, when, arrivals)
+
+    try:
+        response = Location(from_crs, to_crs, when=when, arrivals=arrivals).get()
+    except ResponseError as exc:
+        stderr_console().print(f"API error: {exc.message}")
+        raise typer.Exit(code=1)
+
+    if response.services or on is not None:
+        return response
+
+    tomorrow = _dt.date.today() + _dt.timedelta(days=1)
+    err = stderr_console()
+    try:
+        following = Location(from_crs, to_crs, when=tomorrow, arrivals=arrivals).get()
+    except ResponseError as exc:
+        err.print(Text(f"Could not check tomorrow: {exc.message}"))
+        return response
+
+    # Keep the original window (including its JSON metadata) unless we
+    # actually have an alternative. Never attach today's reasons to tomorrow.
+    if not following.services:
+        err.print("No trains found for tomorrow either.")
+        format_notices(err, following)
+        return response
+    format_notices(err, response)
+    err.print("No trains in that window. Showing tomorrow.")
+    _print_interpretation(from_crs, to_crs, tomorrow, arrivals)
+    return following
+
+
 def _run_next(
     from_station: str,
     to_station: str,
@@ -234,31 +280,8 @@ def _run_next(
     _check_auth()
     from_crs = _resolve_or_exit(from_station)
     to_crs = _resolve_or_exit(to_station)
-    when = _build_when(at, on)
-    _print_interpretation(from_crs, to_crs, when, arrivals)
-
-    try:
-        response = Location(from_crs, to_crs, when=when, arrivals=arrivals).get()
-    except ResponseError as exc:
-        stderr_console().print(f"API error: {exc.message}")
-        raise typer.Exit(code=1)
-
-    # Filter to requested count
+    response = _lookup(from_crs, to_crs, at, on, arrivals)
     response.services = response.services[:count]
-
-    # If no services and no explicit date, try tomorrow
-    if not response.services and on is None:
-        tomorrow = _dt.date.today() + _dt.timedelta(days=1)
-        try:
-            response = Location(
-                from_crs, to_crs, when=tomorrow, arrivals=arrivals
-            ).get()
-        except ResponseError:
-            pass
-        if response.services:
-            response.services = response.services[:count]
-            stderr_console().print("No trains in that window. Showing tomorrow.")
-            _print_interpretation(from_crs, to_crs, tomorrow, arrivals)
 
     if json:
         typer.echo(_json.dumps(response.model_dump(by_alias=True), default=str))
@@ -422,27 +445,7 @@ def board_cmd(
             raise typer.Exit(code=1)
     from_crs = _resolve_or_exit(from_station)
     to_crs = _resolve_or_exit(to_station) if to_station else None
-    when = _build_when(at, on)
-    _print_interpretation(from_crs, to_crs, when, arrivals)
-
-    try:
-        response = Location(from_crs, to_crs, when=when, arrivals=arrivals).get()
-    except ResponseError as exc:
-        stderr_console().print(f"API error: {exc.message}")
-        raise typer.Exit(code=1)
-
-    # If no services and no explicit date, try tomorrow
-    if not response.services and on is None:
-        tomorrow = _dt.date.today() + _dt.timedelta(days=1)
-        try:
-            response = Location(
-                from_crs, to_crs, when=tomorrow, arrivals=arrivals
-            ).get()
-        except ResponseError:
-            pass
-        if response.services:
-            stderr_console().print("No trains in that window. Showing tomorrow.")
-            _print_interpretation(from_crs, to_crs, tomorrow, arrivals)
+    response = _lookup(from_crs, to_crs, at, on, arrivals)
 
     if json:
         typer.echo(_json.dumps(response.model_dump(by_alias=True), default=str))

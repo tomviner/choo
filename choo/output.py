@@ -85,7 +85,7 @@ def _reasons(reasons):
     )
 
 
-def _notices(console, response):
+def format_notices(console, response):
     health = response.system_status
     if health and health.degraded:
         console.print(Text("RTT data limited: forecasts unavailable.", style="yellow"))
@@ -109,7 +109,7 @@ def format_next(
     arrivals: bool = False,
 ) -> None:
     """Compact 'next train' display."""
-    _notices(console, response)
+    format_notices(console, response)
     services = response.services
     if not services:
         console.print("No trains found.")
@@ -141,7 +141,7 @@ def format_next(
 
 def format_board(console: Console, response: LocationResponse, arrivals=False) -> None:
     """Departure board table."""
-    _notices(console, response)
+    format_notices(console, response)
     if not response.services:
         console.print("No trains found.")
         return
@@ -182,7 +182,7 @@ def format_service(console: Console, response: ServiceResponse) -> None:
     dest = response.destination[0].description if response.destination else "?"
     console.print(Text(f"{origin} \u2192 {dest}", style="bold"))
 
-    _notices(console, response)
+    format_notices(console, response)
     for loc in response.locations:
         name = (loc.description or loc.tiploc)[:20].ljust(20)
         departure = loc.gbtt_booked_departure or loc.realtime_departure
