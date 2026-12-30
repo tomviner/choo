@@ -153,6 +153,7 @@ def _timings(data, direction, health):
     expected = _local(expected)
     return {
         direction + "Cancelled": cancelled,
+        direction + "CancelReasonCode": part.get("cancellationReasonCode"),
         "gbttBooked" + suffix + "Date": booked.date() if booked else None,
         "realtime" + suffix + "Date": expected.date() if expected else None,
         "gbttBooked" + suffix: _hhmm(booked),

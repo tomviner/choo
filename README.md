@@ -121,7 +121,9 @@ In Python, pass a timezone-aware `datetime` to `Location` for an exact instant.
   service can arrive but not depart, or start here instead. Use `choo service UID`
   to see the affected legs. **Board reasons** describe the search window,
   not necessarily a train shown. Check each row for its own status.
-  **Service reasons** refer to the train you opened.
+  **Service reasons** refer to the train you opened. A reason beside a
+  cancelled arrival or departure means its code matches one unambiguous
+  cancellation explanation for that train.
   Service UIDs are case-insensitive (for example, `G54821` or `g54821`).
 
 `--json` includes `systemStatus` and `reasons`. Check

@@ -1134,3 +1134,57 @@ def test_next_count_skips_recorded_departures_not_cancellations(api):
         "A33333",
     ]
     assert len(board.services) == 3
+
+
+@pytest.mark.parametrize("cancel", ["arrival", "departure", "both"])
+@freeze_time("2026-12-30 07:50")
+def test_service_cancellation_causes_by_direction(api, cancel):
+    arrival = dict(ARR)
+    departure = dict(scheduleAdvertised="2026-12-30T08:10:00")
+    if cancel != "departure":
+        arrival.update(isCancelled=True, cancellationReasonCode="AB")
+    if cancel != "arrival":
+        departure.update(isCancelled=True, cancellationReasonCode="CD")
+    stop = dict(
+        location=STOP,
+        temporalData=dict(displayAs="CALL", arrival=arrival, departure=departure),
+    )
+    reasons = [
+        dict(type="CANCEL", code="AB", shortText="Flooding"),
+        dict(type="DELAY", code="AB", shortText="Other"),
+        dict(type="CANCEL", code="CD", longText="Signal fault"),
+    ]
+    api.get(
+        BASE + "gb-nr/service",
+        json={"service": dict(ITEM, locations=[stop], reasons=reasons)},
+    )
+    detail = json.loads(run_cli("service", "A11111", "--json"))["locations"][0]
+    assert detail["arrivalCancelReasonCode"] == arrival.get("cancellationReasonCode")
+    assert detail["departureCancelReasonCode"] == departure.get(
+        "cancellationReasonCode"
+    )
+    for flags in [[], ["--html"]]:
+        row = run_cli("service", "A11111", *flags).split("Moorgate")[-1]
+        assert ("Flooding" in row) == (cancel != "departure")
+        assert ("Signal fault" in row) == (cancel != "arrival")
+        assert "Other" not in row
+        assert "Arr" in row and "Dep" in row
+
+
+def test_service_unmatched_or_conflicting_cancellation_causes(api):
+    stop = dict(
+        location=STOP,
+        temporalData=dict(
+            displayAs="CANCELLED",
+            arrival=dict(ARR, cancellationReasonCode="AB"),
+            departure=dict(DEP, cancellationReasonCode="XY"),
+        ),
+    )
+    reasons = [dict(type="CANCEL", code="AB", shortText=t) for t in ("Fog", "Snow")]
+    api.get(
+        BASE + "gb-nr/service",
+        json={"service": dict(ITEM, locations=[stop], reasons=reasons)},
+    )
+    row = run_cli("service", "A11111").split("Moorgate")[-1]
+    assert "Fog" not in row and "Snow" not in row
+    assert row.count("Cancelled") == 2

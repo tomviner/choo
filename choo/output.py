@@ -305,6 +305,8 @@ def _service_time(line, loc, arrivals, response):
     if plat := _platform(loc, timed, response.system_status):
         line.append(f"Plat {plat} ")
     line.append_text(status)
+    if reason := response.cancellation_reason(loc, arrivals=arrivals):
+        line.append(f" ({reason})")
     if timed:
         if _recorded(loc, arrivals):
             line.append(" ✓")
@@ -326,7 +328,16 @@ def format_service(console: Console, response: ServiceResponse) -> None:
         departure = loc.gbtt_booked_departure or loc.realtime_departure
         arrival = loc.gbtt_booked_arrival or loc.realtime_arrival
         split = (
-            arrival and departure and loc.arrival_cancelled != loc.departure_cancelled
+            arrival
+            and departure
+            and (
+                loc.arrival_cancelled != loc.departure_cancelled
+                or (
+                    loc.arrival_cancelled
+                    and loc.arrival_cancel_reason_code
+                    != loc.departure_cancel_reason_code
+                )
+            )
         )
         line = Text(f"{name} ")
         if url := station_url(loc.crs):

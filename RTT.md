@@ -10,7 +10,11 @@ The CLI and Python SDK share the same [client](traintimes/ng.py).
   Use the date shown on the board for overnight trains.
 - **Live data** distinguishes scheduled, forecast and recorded times.
   Missing reports are not on-time predictions. Arrival and departure
-  cancellations can differ at the same stop.
+  cancellations can differ at the same stop. The SDK preserves both
+  `arrival_cancel_reason_code` and `departure_cancel_reason_code`.
+  Use `service.cancellation_reason(stop, arrivals=True)` for matching
+  arrival text, or `arrivals=False` for departure text. Missing or conflicting
+  explanations return `None`.
 - **Boarding** uses reported platforms, coach counts and call restrictions
   when supplied. Stop progress (`service_location`, JSON `serviceLocation`)
   maps RTT's location status from approaching the station to departing.

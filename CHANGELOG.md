@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Show train progress, mark pass-through stations and prioritise upcoming departures.
+- Prioritise upcoming departures, show train progress and distinguish passing trains and cancellation causes.
 
 ## 0.3.0 — 2026-12-30
 

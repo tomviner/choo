@@ -190,6 +190,12 @@ class LocationEvent(BaseModel):
     line_confirmed: bool | None = Field(default=None, alias="lineConfirmed")
     path: str | None = None
     path_confirmed: bool | None = Field(default=None, alias="pathConfirmed")
+    arrival_cancel_reason_code: str | None = Field(
+        default=None, alias="arrivalCancelReasonCode"
+    )
+    departure_cancel_reason_code: str | None = Field(
+        default=None, alias="departureCancelReasonCode"
+    )
     cancel_reason_code: str | None = Field(default=None, alias="cancelReasonCode")
     cancel_reason_short_text: str | None = Field(
         default=None, alias="cancelReasonShortText"
@@ -281,6 +287,23 @@ class ServiceResponse(BaseModel):
     locations: list[LocationEvent]
     realtime_activated: bool = Field(default=False, alias="realtimeActivated")
     running_identity: str | None = Field(default=None, alias="runningIdentity")
+
+    def cancellation_reason(self, stop: LocationEvent, *, arrivals: bool) -> str | None:
+        """Return unambiguous service text for this cancelled arrival or departure."""
+        if arrivals:
+            code = stop.arrival_cancel_reason_code if stop.arrival_cancelled else None
+        else:
+            code = (
+                stop.departure_cancel_reason_code if stop.departure_cancelled else None
+            )
+        if not code:
+            return None
+        matches = {
+            reason.short_text or reason.long_text
+            for reason in self.reasons
+            if reason.type == "CANCEL" and reason.code == code
+        }
+        return matches.pop() if len(matches) == 1 else None
 
 
 class LocationRequest(BaseModel):
