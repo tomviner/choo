@@ -152,6 +152,7 @@ BBL,Bat & Ball
 BBN,Blackburn
 BBS,Bordesley
 BBW,Berry Brow
+BBZ,Bristol Brabazon
 BCB,Burscough Bridge
 BCC,Beccles
 BCE,Bracknell
@@ -187,6 +188,7 @@ BEE,Beeston
 BEF,Benfleet
 BEG,Beltring
 BEH,Bedworth
+BEJ,Bedlington
 BEL,Beauly
 BEM,Bempton
 BEN,Bentham
@@ -214,6 +216,7 @@ BGM,Bellingham
 BGN,Bridgend
 BGS,Bogston
 BGV,Barking Riverside
+BGY,Balgray
 BHC,Balloch Central
 BHD,Brithdir
 BHG,Bathgate
@@ -259,6 +262,7 @@ BLD,Baildon
 BLE,Bramley (West Yorkshire)
 BLG,Bellgrove
 BLH,Bellshill
+BLI,Blyth Bebside
 BLK,Blackrod
 BLL,Bardon Mill
 BLM,Belmont
@@ -541,6 +545,7 @@ CML,Carmyle
 CMN,Carmarthen
 CMO,Camelon
 CMR,Cromer
+CMS,Cambridge South
 CMY,Crossmyloof
 CNE,Colne
 CNF,Carnforth
@@ -657,6 +662,7 @@ DAL,Dalmally
 DAM,Dalmeny
 DAN,Darnall
 DAR,Darlington
+DAS,Darlaston
 DAT,Datchet
 DBC,Dumbarton Central
 DBD,Denby Dale
@@ -1214,7 +1220,7 @@ HWV,Heathrow Terminal 5 Rail
 HWW,How Wood
 HWY,High Wycombe
 HXM,Hoveton & Wroxham
-HXX,Heathrow Terminals 1-2-3 Rail
+HXX,Heathrow Terminals 2 & 3 Rail
 HYB,Honeybourne
 HYC,Hyde Central
 HYD,Heyford
@@ -1283,6 +1289,7 @@ KGS,Kings Sutton
 KGT,Kilgetty
 KGX,London Kings Cross
 KID,Kidderminster
+KIH,Kings Heath
 KIL,Kildonan
 KIN,Kingussie
 KIR,Kirkby
@@ -1584,6 +1591,7 @@ MOO,Muir of Ord
 MOR,Mortimer
 MOS,Moss Side
 MOT,Motspur Park
+MOV,Moseley Village
 MPK,Mosspark
 MPL,Marple
 MPT,Morpeth
@@ -1677,6 +1685,7 @@ NNG,Newark Northgate
 NNP,Ninian Park
 NNT,Nunthorpe
 NOA,Newton-On-Ayr
+NOP,Northumberland Park (Tyne and Wear)
 NOR,Normanton
 NOT,Nottingham
 NPD,New Pudsey
@@ -1693,14 +1702,13 @@ NSD,Newstead
 NSG,New Southgate
 NSH,North Sheen
 NTA,Newton Abbot
-NTB,Norton Bridge
 NTC,Newton St Cyres
 NTH,Neath
 NTL,Netley
 NTN,Newton
 NTR,Northallerton
 NUF,Nutfield
-NUM,Northumberland Park
+NUM,Northumberland Park (London)
 NUN,Nuneaton
 NUT,Nutbourne
 NVH,Newhaven Harbour
@@ -1723,6 +1731,7 @@ OBN,Oban
 OCK,Ockendon
 OHL,Old Hill
 OKE,Okehampton
+OKI,Okehampton Interchange
 OKL,Oakleigh Park
 OKM,Oakham
 OKN,Oakengates
@@ -1780,6 +1789,7 @@ PHG,Penhelig
 PHR,Penshurst
 PIL,Pilning
 PIN,Pinhoe
+PIR,Pineapple Road
 PIT,Pitlochry
 PKG,Penkridge
 PKS,Parkstone (Dorset)
@@ -2229,7 +2239,7 @@ SUP,Sundridge Park
 SUR,Surbiton
 SUT,Sutton Coldfield
 SUU,Sunbury
-SUY,Sudbury Suffolk
+SUY,Sudbury (Suffolk)
 SVB,Severn Beach
 SVG,Stevenage
 SVK,Seven Kings
@@ -2243,7 +2253,7 @@ SWG,Swaythling
 SWI,Swindon
 SWK,Southwick
 SWL,Swale
-SWM,Swanscombe- George & Dragon
+SWM,Swanscombe - George & Dragon
 SWN,Swinton (South Yorks)
 SWO,Snowdown
 SWR,Stewartby
@@ -2454,6 +2464,7 @@ WHR,West Horndon
 WHS,Whyteleafe South
 WHT,Whitchurch (Cardiff)
 WHY,Whyteleafe
+WIA,Willenhall
 WIC,Wickford
 WID,Widnes
 WIH,Winchmore Hill

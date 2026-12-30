@@ -2,9 +2,11 @@
 
 import csv
 import io
+import re
 from functools import lru_cache
 from importlib import resources
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import httpx
 from platformdirs import user_cache_dir
@@ -21,49 +23,67 @@ def cached_stations_path() -> Path:
     return Path(user_cache_dir("choo")) / "stations.csv"
 
 
-@lru_cache
-def load_stations() -> dict[str, str]:
-    """Load CRS -> name mapping, preferring cached file over bundled CSV."""
-    cached = cached_stations_path()
-    if cached.exists():
-        stations = {}
-        with open(cached) as f:
-            reader = csv.DictReader(f)
-            for row in reader:
-                stations[row["CRS"]] = row["Name"]
-        return stations
-
+def _parse(file, code_key, name_key):
     stations = {}
-    data_file = resources.files("choo._data").joinpath("stations.csv")
-    with resources.as_file(data_file) as path:
-        with open(path) as f:
-            reader = csv.DictReader(f)
-            for row in reader:
-                stations[row["CRS"]] = row["Name"]
+    for row in csv.DictReader(file, strict=True):
+        code = (row.get(code_key) or "").strip()
+        name = (row.get(name_key) or "").strip()
+        if (
+            not re.fullmatch("[A-Z]{3}", code)
+            or not name
+            or not name.isprintable()
+            or code in stations
+            or None in row
+        ):
+            raise ValueError("Invalid or duplicate station record.")
+        stations[code] = name
     return stations
 
 
+@lru_cache
+def _bundled() -> dict[str, str]:
+    data = resources.files("choo._data").joinpath("stations.csv")
+    with data.open("r", encoding="utf-8-sig", newline="") as f:
+        return _parse(f, "CRS", "Name")
+
+
+def _validate(stations):
+    # A truncated CSV can still end on a valid row. Compare against the
+    # shipped snapshot rather than trusting Content-Length or a fixed count.
+    if len(stations.keys() & _bundled().keys()) < 0.95 * len(_bundled()):
+        raise ValueError("Station list is incomplete.")
+    return stations
+
+
+@lru_cache
+def load_stations() -> dict[str, str]:
+    """Fall back to the bundled snapshot for an absent or corrupt cache."""
+    try:
+        with cached_stations_path().open("r", encoding="utf-8-sig", newline="") as f:
+            return _validate(_parse(f, "CRS", "Name"))
+    except (OSError, ValueError, csv.Error):
+        return _bundled().copy()
+
+
 def fetch_stations() -> int:
-    """Download stations from GitHub, save to cache, return count."""
-    response = httpx.get(STATIONS_URL)
+    """Validate before atomically replacing the cache on the same filesystem."""
+    response = httpx.get(STATIONS_URL, timeout=20)
     response.raise_for_status()
-
-    stations = {}
-    reader = csv.DictReader(io.StringIO(response.text))
-    for row in reader:
-        crs = row.get("crsCode", "").strip()
-        name = row.get("stationName", "").strip()
-        if crs:
-            stations[crs] = name
-
+    text = response.content.decode("utf-8-sig")
+    stations = _validate(_parse(io.StringIO(text), "crsCode", "stationName"))
     path = cached_stations_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=["CRS", "Name"])
-        writer.writeheader()
-        for crs, name in sorted(stations.items()):
-            writer.writerow({"CRS": crs, "Name": name})
-
+    tmp = NamedTemporaryFile(
+        mode="w", dir=path.parent, encoding="utf-8", newline="", delete=False
+    )
+    try:
+        with tmp:
+            writer = csv.writer(tmp)
+            writer.writerow(["CRS", "Name"])
+            writer.writerows(sorted(stations.items()))
+        Path(tmp.name).replace(path)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
     load_stations.cache_clear()
     return len(stations)
 

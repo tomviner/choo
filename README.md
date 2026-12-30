@@ -113,7 +113,7 @@ If a saved token seems ignored, check the environment overrides below.
 
 ### `choo stations update`
 
-Fetch the latest station data from GitHub (2,599 UK stations).
+Refresh the 2,610 bundled stations from GitHub. A failed or incomplete download leaves your previous list intact.
 
 ## Flags
 
@@ -132,7 +132,7 @@ Stations can be specified as:
 
 - **CRS codes**: `KGX`, `PAD`, `BRI` (3 uppercase letters)
 - **Aliases**: `home`, `work` (see `choo config`)
-- **Fuzzy names**: `"kings cross"`, `paddington` — matched against 2,599 stations with suggestions for ambiguous input
+- **Fuzzy names**: `"kings cross"`, `paddington` — matched against 2,610 stations with suggestions for ambiguous input
 
 ## Configuration
 

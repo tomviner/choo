@@ -531,10 +531,20 @@ app.add_typer(stations_app, name="stations")
 @stations_app.command("update")
 def stations_update():
     """Fetch latest station data from GitHub."""
+    import csv
+
+    import httpx
+
     from choo.stations import fetch_stations
 
     console = Console()
-    count = fetch_stations()
+    try:
+        count = fetch_stations()
+    except (httpx.HTTPError, OSError, ValueError, csv.Error) as exc:
+        stderr_console().print(
+            f"Station update failed: {exc}. Existing data unchanged.", markup=False
+        )
+        raise typer.Exit(1) from None
     console.print(f"  Updated {count} stations.")
 
 

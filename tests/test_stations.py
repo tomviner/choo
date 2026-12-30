@@ -15,26 +15,33 @@ GITHUB_CSV = (
     "stationName,lat,long,crsCode,iataAirportCode,constituentCountry\n"
     "London Paddington,51.5154,-0.1755,PAD,,England\n"
     "Birmingham New Street,52.4778,-1.8985,BHM,,England\n"
-    ",52.0,0.0,,,England\n"
 )
 
 
 @pytest.fixture(autouse=True)
 def _clear_cache():
-    """Clear lru_cache before each test."""
+    """Keep disk reads independent across tests."""
     load_stations.cache_clear()
     yield
     load_stations.cache_clear()
 
 
-def test_load_stations_uses_cached_file(tmp_path):
+@pytest.fixture
+def small_bundle(monkeypatch):
+    monkeypatch.setattr(
+        "choo.stations._bundled",
+        lambda: {"PAD": "London Paddington", "BHM": "Birmingham New Street"},
+    )
+
+
+def test_load_stations_uses_cached_file(tmp_path, small_bundle):
     cached = tmp_path / "stations.csv"
-    cached.write_text("CRS,Name\nTST,Test Station\n")
+    cached.write_text("CRS,Name\nPAD,Paddington\nBHM,Birmingham\n")
 
     with patch("choo.stations.cached_stations_path", return_value=cached):
         result = load_stations()
 
-    assert result == {"TST": "Test Station"}
+    assert result == {"PAD": "Paddington", "BHM": "Birmingham"}
 
 
 def test_load_stations_falls_back_to_bundled(tmp_path):
@@ -43,16 +50,16 @@ def test_load_stations_falls_back_to_bundled(tmp_path):
     with patch("choo.stations.cached_stations_path", return_value=cached):
         result = load_stations()
 
-    # Should load bundled data — just check it's non-empty with known stations
+    assert result["CMS"] == "Cambridge South"
     assert len(result) > 100
     assert "PAD" in result
 
 
-def test_fetch_stations_with_mocked_http(tmp_path):
+def test_fetch_stations_with_mocked_http(tmp_path, small_bundle):
     cached = tmp_path / "stations.csv"
 
     class FakeResponse:
-        text = GITHUB_CSV
+        content = GITHUB_CSV.encode()
 
         def raise_for_status(self):
             pass
@@ -68,15 +75,14 @@ def test_fetch_stations_with_mocked_http(tmp_path):
     content = cached.read_text()
     assert "PAD" in content
     assert "BHM" in content
-    # Row with empty crsCode should be skipped
     assert content.count("\n") == 3  # header + 2 data rows
 
 
-def test_cli_stations_update(tmp_path):
+def test_cli_stations_update(tmp_path, small_bundle):
     cached = tmp_path / "stations.csv"
 
     class FakeResponse:
-        text = GITHUB_CSV
+        content = GITHUB_CSV.encode()
 
         def raise_for_status(self):
             pass
@@ -91,12 +97,55 @@ def test_cli_stations_update(tmp_path):
     assert "Updated 2 stations" in result.output
 
 
-def test_cli_stations_list(tmp_path):
+def test_cli_stations_list(tmp_path, small_bundle):
     cached = tmp_path / "stations.csv"
-    cached.write_text("CRS,Name\nAAA,Alpha\nBBB,Beta\n")
+    cached.write_text("CRS,Name\nPAD,Alpha\nBHM,Beta\nKGX,Third\n")
 
     with patch("choo.stations.cached_stations_path", return_value=cached):
         result = runner.invoke(app, ["stations", "list"])
 
     assert result.exit_code == 0
-    assert "2 stations loaded" in result.output
+    assert "3 stations loaded" in result.output
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        b"",
+        b"wrong,headers\nfoo,bar\n",
+        b"stationName,crsCode\nOnly,PAD\n",
+        b"stationName,crsCode\nAlpha,PAD\nAgain,PAD\n",
+        b"stationName,crsCode\nAlpha,PAD\n,BHM\n",
+        b"stationName,crsCode\nAlpha,PAD\nBeta,??!\n",
+        b"stationName,crsCode\nAlpha,PAD\nBeta,BHM,extra\n",
+        b"stationName,crsCode\nAlpha,PAD\nBad\x1b,BHM\n",
+        b"stationName,crsCode\nAlpha,PAD\nBeta,\xff\n",
+    ],
+)
+def test_bad_update_keeps_cache(tmp_path, monkeypatch, bad, small_bundle):
+    cache = tmp_path / "stations.csv"
+    cache.write_bytes(b"CRS,Name\nPAD,Old\nBHM,Previous\n")
+    before = cache.read_bytes()
+    monkeypatch.setattr("choo.stations.cached_stations_path", lambda: cache)
+    with patch("choo.stations.httpx.get") as get:
+        get.return_value.content = bad
+        result = runner.invoke(app, ["stations", "update"])
+    assert result.exit_code == 1 and "unchanged" in result.output
+    assert cache.read_bytes() == before
+    assert load_stations()["PAD"] == "Old"
+
+
+def test_cache_recovery_and_atomic_failure(tmp_path, monkeypatch, small_bundle):
+    cache = tmp_path / "stations.csv"
+    cache.write_text("CRS,Name\n")
+    monkeypatch.setattr("choo.stations.cached_stations_path", lambda: cache)
+    assert load_stations()["PAD"] == "London Paddington"
+    with patch("choo.stations.httpx.get") as get:
+        get.return_value.content = b"\xef\xbb\xbf" + GITHUB_CSV.encode()
+        with patch("choo.stations.Path.replace", side_effect=OSError("read-only")):
+            with pytest.raises(OSError):
+                fetch_stations()
+        assert list(tmp_path.iterdir()) == [cache]
+        assert cache.read_text() == "CRS,Name\n"
+        assert fetch_stations() == 2
+    assert load_stations()["BHM"] == "Birmingham New Street"
