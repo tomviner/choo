@@ -90,13 +90,11 @@ def fetch_stations() -> int:
 
 def fuzzy_search(query: str, limit: int = 5) -> list[tuple[str, str, float]]:
     """Return [(name, crs, score), ...] sorted by match quality."""
-    stations = load_stations()
-    name_to_crs = {name: crs for crs, name in stations.items()}
     results = process.extract(
         query,
-        name_to_crs.keys(),
+        load_stations(),
         scorer=fuzz.WRatio,
         processor=str.casefold,
         limit=limit,
     )
-    return [(name, name_to_crs[name], score) for name, score, _ in results]
+    return [(name, crs, score) for name, score, crs in results]

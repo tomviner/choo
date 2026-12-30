@@ -179,7 +179,7 @@ Refresh the 2,610 bundled stations from GitHub. A failed or incomplete download 
 
 Stations can be specified as:
 
-- **CRS codes**: `KGX`, `PAD`, `BRI` (3 uppercase letters)
+- **CRS codes**: `KGX`, `PAD`, `BRI` (known codes also work in lowercase, e.g. `choo pad rdg`)
 - **Aliases**: `home`, `work` (see `choo config`)
 - **Fuzzy names**: `"kings cross"`, `paddington` — matched against 2,610 stations with suggestions for ambiguous input
 

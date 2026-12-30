@@ -3,7 +3,7 @@
 import re
 
 from choo.config import get_aliases
-from choo.stations import fuzzy_search
+from choo.stations import fuzzy_search, load_stations
 
 
 class StationNotFound(Exception):
@@ -32,9 +32,10 @@ def resolve_station(input_: str) -> str:
     if input_.lower() in aliases:
         input_ = aliases[input_.lower()]
 
-    # 3: CRS code passthrough
-    if _CRS_RE.match(input_):
-        return input_
+    # Keep uppercase passthrough for new codes outside the snapshot.
+    # Known codes (e.g. rdg) must never fuzzy-match a different station.
+    if _CRS_RE.fullmatch(input_) or input_.upper() in load_stations():
+        return input_.upper()
 
     # 4: Fuzzy match
     results = fuzzy_search(input_, limit=5)
@@ -47,6 +48,9 @@ def resolve_station(input_: str) -> str:
         raise StationNotFound(input_, results)
 
     if best_score == 100 or best_name.casefold() == "london " + input_.casefold():
+        same = [row for row in results if row[0].casefold() == best_name.casefold()]
+        if len(same) > 1:
+            raise AmbiguousStation(input_, same)
         return best_crs
 
     # Check for ambiguity

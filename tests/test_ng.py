@@ -488,3 +488,9 @@ def test_platform_advice(
             assert "Plat " not in text
         assert ("(changed)" in text) == (changed is True)
         assert ("(unconfirmed)" in text) == ("unconfirmed" in label)
+
+
+def test_mixed_case_journey_codes(api):
+    run_cli("pad", "rDg", "--on", "today")
+    assert api.last_request.qs["code"] == ["pad"]
+    assert api.last_request.qs["filterto"] == ["rdg"]

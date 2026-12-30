@@ -79,3 +79,22 @@ class TestResolveStation:
         )
         result = resolve_station("London Paddington")
         assert result == "PAD"
+
+
+@pytest.mark.parametrize("code", ["rdg", "pAd", "hhy", "mog", "kgx", "Ely"])
+def test_known_code_beats_fuzzy_match(code):
+    assert resolve_station(code) == code.upper()
+
+
+def test_alias_still_overrides_code(monkeypatch):
+    monkeypatch.setenv("CHOO_ALIAS_RDG", "PAD")
+    assert resolve_station("rdg") == "PAD"
+
+
+def test_duplicate_exact_station_names(monkeypatch):
+    monkeypatch.setattr(
+        "choo.stations.load_stations", lambda: {"AAA": "Central", "BBB": "Central"}
+    )
+    with pytest.raises(AmbiguousStation) as exc:
+        resolve_station("Central")
+    assert {code for _, code, _ in exc.value.matches} == {"AAA", "BBB"}
