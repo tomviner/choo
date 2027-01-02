@@ -1109,10 +1109,12 @@ class TestNextArrivalsAndServiceCommands:
         assert result.exit_code == 0, result.output
         assert requests_mock.call_count == 2  # token + 1 location only
         assert "10:45" not in result.stdout  # never show Hastings arrival as HIB
-        assert "choo service W12345 --on 2027-01-03" in result.stdout
-        assert "arr 10:08 (scheduled)" in result.stdout
-        assert "choo service Q56789" not in result.stdout
-        assert "For stops and times" in result.stdout
+        assert "to Hastings · W12345\n" in result.stdout
+        assert "arr 10:08 (scheduled) · to High Brooms · Q56789\n" in result.stdout
+        # One command for the whole list, never repeated per train.
+        assert result.stdout.count("choo service") == 1
+        hint = "Stops and times: choo service UID --on 2027-01-03\n"
+        assert result.stdout.endswith(hint)
 
     @freeze_time("2027-01-02 08:15:00")
     def test_narrow_width_and_html_match(self, monkeypatch, requests_mock):
@@ -1139,7 +1141,7 @@ class TestNextArrivalsAndServiceCommands:
         page = runner.invoke(app, [*args, "--html"], env=env)
         assert plain.exit_code == page.exit_code == 0
         # Command fits unbroken on a single 36-column line.
-        assert "\nchoo service W12345 --on 2027-01-03\n" in plain.stdout
+        assert "\nchoo service UID --on 2027-01-03\n" in plain.stdout
         assert max(map(len, plain.stdout.splitlines())) <= 36
         code = page.stdout.split("<code>")[1].split("</code>")[0]
         text = unescape(re.sub(r"<[^>]+>", "", code))
@@ -1183,8 +1185,39 @@ class TestNextArrivalsAndServiceCommands:
             env={"COLUMNS": "100"},
         )
         assert result.exit_code == 0, result.output
-        assert "choo service W76945 --on 2027-01-02" in result.stdout
+        assert "· W76945\n" in result.stdout
+        # Both started today, so the UID is enough.
+        assert result.stdout.endswith("Stops and times: choo service UID\n")
         assert "arr 03 Jan 00:38 (scheduled)" in result.stdout
+
+    @freeze_time("2027-01-02 23:40:00")
+    def test_trains_with_different_start_dates_each_show_theirs(
+        self, monkeypatch, requests_mock
+    ):
+        monkeypatch.setenv("CHOO_AUTH", "token")
+        requests_mock.get(TOKEN_URL, json={"token": "access"})
+        rows = [("W76945", "2027-01-02"), ("A11111", "2027-01-03")]
+        payload = self._vic_hib_payload(
+            [
+                self._service(
+                    uid,
+                    "2027-01-03T00:15:00",
+                    "Hastings",
+                    "HGS",
+                    "2027-01-03T01:55:00",
+                    run_date=run_date,
+                )
+                for uid, run_date in rows
+            ]
+        )
+        requests_mock.get(LOCATION_URL, json=payload)
+        result = runner.invoke(
+            app, ["VIC", "HIB", "--on", "tomorrow"], env={"COLUMNS": "100"}
+        )
+        assert result.exit_code == 0, result.output
+        for uid, run_date in rows:
+            assert f"· {uid} --on {run_date}\n" in result.stdout
+        assert result.stdout.endswith("choo service UID --on DATE\n")
 
     @freeze_time("2027-01-02 08:15:00")
     def test_two_trains_at_same_time_and_cancelled_train(
@@ -1224,9 +1257,7 @@ class TestNextArrivalsAndServiceCommands:
         args = ["VIC", "HIB", "--on", "tomorrow", "--at", "09:00"]
         result = runner.invoke(app, args, env={"COLUMNS": "100"})
         assert result.exit_code == 0, result.output
-        assert "choo service A11111 --on 2027-01-03" in result.stdout
-        assert "choo service B22222 --on 2027-01-03" in result.stdout
-        assert "choo service C33333 --on 2027-01-03" in result.stdout
+        assert result.stdout.count("choo service UID --on 2027-01-03") == 1
         assert "arr 10:08" not in result.stdout
         assert result.stdout.index("A11111") < result.stdout.index("B22222")
         assert result.stdout.index("B22222") < result.stdout.index("C33333")

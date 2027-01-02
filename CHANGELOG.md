@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- List each train’s UID in `choo`, with one `choo service` command below instead of one per train.
+
 ## 0.4.4 — 2027-01-02
 
 - Ignore empty, malformed or legacy `CHOO_AUTH`/`RTT_AUTH` overrides so a saved login keeps working, with clear recovery advice when no token is usable or RTT denies access.

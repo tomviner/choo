@@ -90,8 +90,8 @@ actual departure, including cancellations and missing reports.
 Journey options work before or after the route: `choo --at 08:30 pad rdg`
 and `choo pad rdg --at 08:30` ask for the same trains.
 When a train terminates at your destination, Choo shows its scheduled arrival
-time from the board. Otherwise, Choo prints each train's dated `choo service`
-command so you can check its calling points and times.
+time from the board. Each train ends with its UID. For its calling points and
+times, put that UID in the `choo service` command shown under the list.
 
 Choo normally searches an hour from now or from the time you give with `--at`.
 An arrival window can include trains just before that time; it is not an arrive-by deadline.

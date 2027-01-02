@@ -187,13 +187,17 @@ def watch_action(console, label, args, *, action="watch"):
     return text
 
 
-def _append_next_details(line, svc, evt, arrivals, arrival, reference) -> None:
+def _append_next_details(line, svc, evt, arrivals, arrival, reference, mixed) -> None:
     if arrival:
         arr_clock = _clock(arrival.public_time, arrival.public_date, reference)
         line.append(f" · arr {arr_clock} ")
         line.append("(scheduled)", style="dim")
     if names := _endpoints(svc, arrivals):
         line.append(" · from " if arrivals else " · to ").append(names)
+    if _SERVICE_UID_RE.fullmatch(svc.service_uid):
+        line.append(" · ").append(svc.service_uid, style="cyan")
+        if mixed:
+            line.append(f" --on {svc.run_date}", style="cyan")
     if _request_stop(evt, svc.is_passenger):
         line.append(" — Request stop", style="bold")
     if reasons := _reasons(evt.reasons):
@@ -209,7 +213,8 @@ def _next_row(
     reference,
     response: LocationResponse,
     row_label: str,
-) -> tuple[Text, bool]:
+    mixed: bool,
+) -> Text:
     evt = svc.location_detail
     dep, status, timed = _call(evt, arrivals, reference, svc.planned_cancel)
     cancelled = status.plain == "Cancelled"
@@ -241,13 +246,26 @@ def _next_row(
         line.append(f" · {progress}", style="bold")
     if countdown:
         line.append(f" ({countdown})")
-    _append_next_details(line, svc, evt, arrivals, arrival, reference)
-    needs_service = (
-        not arrivals
-        and arrival is None
-        and bool(_SERVICE_UID_RE.fullmatch(svc.service_uid))
-    )
-    return line, needs_service
+    _append_next_details(line, svc, evt, arrivals, arrival, reference, mixed)
+    return line
+
+
+def _service_hint(console: Console, services: list[LocationService]) -> None:
+    """Show how to look up a listed train once, not on every row."""
+    dates = {
+        svc.run_date for svc in services if _SERVICE_UID_RE.fullmatch(svc.service_uid)
+    }
+    if not dates:
+        return
+    command = "choo service UID"
+    # A UID alone selects today's run.
+    if len(dates) > 1:
+        command += " --on DATE"
+    elif dates != {datetime.now(GB_TIME).date()}:
+        command += f" --on {min(dates)}"
+    label = "Stops and times:"
+    gap = " " if len(label) + 1 + len(command) <= console.width else "\n"
+    console.print(Text(label + gap, style="dim").append(command, style="not dim cyan"))
 
 
 def format_next(
@@ -265,36 +283,23 @@ def format_next(
         console.print("No trains found.")
         return
 
-    any_service = False
     reference = response.query_date or datetime.now(GB_TIME).date()
+    mixed = len({svc.run_date for svc in services}) > 1
     for i, svc in enumerate(services):
-        line, needs_service = _next_row(
-            console,
-            svc,
-            _marker(i),
-            to_station,
-            arrivals,
-            reference,
-            response,
-            row_label,
-        )
-        console.print(line)
-        if needs_service:
-            any_service = True
-            indent = "" if console.width < 40 else "  "
-            console.print(
-                Text(
-                    f"{indent}choo service {svc.service_uid} --on {svc.run_date}",
-                    style="cyan",
-                )
-            )
-    if any_service:
         console.print(
-            Text(
-                "For stops and times, run a service command above.",
-                style="dim",
+            _next_row(
+                console,
+                svc,
+                _marker(i),
+                to_station,
+                arrivals,
+                reference,
+                response,
+                row_label,
+                mixed,
             )
         )
+    _service_hint(console, services)
 
 
 def _board_status(svc, evt, status, timed, arrivals):
