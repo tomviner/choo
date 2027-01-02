@@ -6,13 +6,16 @@ import pytest
 
 from choo.config import (
     RESERVED_ALIAS_NAMES,
+    AuthIssue,
     config_get,
     config_list,
     config_set,
     config_unset,
+    format_ignored_auth,
     get_aliases,
     get_auth,
     get_default_count,
+    resolve_auth,
 )
 
 
@@ -48,6 +51,72 @@ class TestGetAuth:
 
     def test_no_auth_returns_none(self):
         assert get_auth() is None
+
+    @pytest.mark.parametrize("blank", ["", "   "])
+    def test_empty_env_falls_back_silently_to_saved(self, monkeypatch, tmp_path, blank):
+        config_dir = tmp_path / "choo"
+        config_dir.mkdir(parents=True)
+        (config_dir / "auth").write_text("saved-tok\n")
+        monkeypatch.setenv("CHOO_AUTH", blank)
+        monkeypatch.setenv("RTT_AUTH", blank)
+        resolved = resolve_auth()
+        assert resolved.token == "saved-tok"
+        assert resolved.source == "saved"
+        assert resolved.ignored == ()
+
+    def test_legacy_rtt_auth_ignored_when_saved_exists(self, monkeypatch, tmp_path):
+        config_dir = tmp_path / "choo"
+        config_dir.mkdir(parents=True)
+        (config_dir / "auth").write_text("saved-tok")
+        monkeypatch.setenv("CHOO_AUTH", "")
+        monkeypatch.setenv("RTT_AUTH", "dummyuser:dummypass")
+        resolved = resolve_auth()
+        assert resolved.token == "saved-tok"
+        assert resolved.source == "saved"
+        assert resolved.ignored == (AuthIssue("RTT_AUTH", "legacy"),)
+        msg = format_ignored_auth(resolved.ignored, source=resolved.source)
+        assert "RTT_AUTH" in msg
+        assert "old username:password format" in msg
+        assert "saved token" in msg
+        assert "dummyuser" not in msg and "dummypass" not in msg
+
+    @pytest.mark.parametrize("bad", ["bad token", "tok\nen", "päss"])
+    def test_malformed_choo_auth_falls_back_to_rtt_auth(self, monkeypatch, bad):
+        monkeypatch.setenv("CHOO_AUTH", bad)
+        monkeypatch.setenv("RTT_AUTH", "good-rtt-token")
+        resolved = resolve_auth()
+        assert resolved.token == "good-rtt-token"
+        assert resolved.source == "RTT_AUTH"
+        assert resolved.ignored == (AuthIssue("CHOO_AUTH", "malformed"),)
+        msg = format_ignored_auth(resolved.ignored, source=resolved.source)
+        assert "CHOO_AUTH" in msg
+        assert "invalid token format" in msg
+        assert "RTT_AUTH" in msg
+        assert bad not in msg
+
+    def test_unusable_env_without_saved_token(self, monkeypatch):
+        monkeypatch.setenv("CHOO_AUTH", "bad token")
+        monkeypatch.setenv("RTT_AUTH", "dummyuser:dummypass")
+        resolved = resolve_auth()
+        assert resolved.token is None
+        assert resolved.source is None
+        assert resolved.ignored == (
+            AuthIssue("CHOO_AUTH", "malformed"),
+            AuthIssue("RTT_AUTH", "legacy"),
+        )
+        msg = format_ignored_auth(resolved.ignored)
+        assert "CHOO_AUTH" in msg and "RTT_AUTH" in msg
+        assert "old username:password format" in msg
+        assert "env -u CHOO_AUTH -u RTT_AUTH choo ..." in msg
+        assert "dummyuser" not in msg and "bad token" not in msg
+
+    @pytest.mark.parametrize("content", ["", "   ", "user:pass", "bad token"])
+    def test_unusable_saved_file_is_not_returned(self, tmp_path, content):
+        config_dir = tmp_path / "choo"
+        config_dir.mkdir(parents=True)
+        (config_dir / "auth").write_text(content)
+        resolved = resolve_auth()
+        assert resolved.token is None and resolved.source is None
 
 
 class TestConfigGetSet:

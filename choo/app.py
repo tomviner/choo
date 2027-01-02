@@ -5,7 +5,6 @@ from __future__ import annotations
 import datetime as _dt
 import json as _json
 import logging
-import os
 import re
 import sys
 import warnings
@@ -25,9 +24,10 @@ from choo.config import (
     config_list,
     config_set,
     config_unset,
+    format_ignored_auth,
     get_aliases,
-    get_auth,
     get_default_count,
+    resolve_auth,
     save_token,
 )
 from choo.demo import WARNING, sample_journey
@@ -202,10 +202,15 @@ def _interactive() -> bool:
 
 
 def _check_auth(*, export: bool) -> None:
-    if get_auth():
+    resolved = resolve_auth()
+    if resolved.token:
+        if resolved.ignored:
+            stderr_console().print(
+                format_ignored_auth(resolved.ignored, source=resolved.source)
+            )
         return
-    if os.environ.get("CHOO_AUTH") or os.environ.get("RTT_AUTH"):
-        stderr_console().print("Check CHOO_AUTH and RTT_AUTH. Use only the RTT token.")
+    if resolved.ignored:
+        stderr_console().print(format_ignored_auth(resolved.ignored))
         raise typer.Exit(1)
     if not export and _interactive():
         _setup_token(interactive=True)
@@ -758,9 +763,12 @@ def _setup_token(*, interactive: bool) -> None:
 def auth():
     """Verify and save a Realtime Trains refresh token."""
     _setup_token(interactive=_interactive())
-    if os.environ.get("CHOO_AUTH") or os.environ.get("RTT_AUTH"):
+    resolved = resolve_auth()
+    if resolved.source in ("CHOO_AUTH", "RTT_AUTH"):
+        stderr_console().print(f"Note: {resolved.source} overrides your saved token.")
+    elif resolved.ignored:
         stderr_console().print(
-            "Note: CHOO_AUTH or RTT_AUTH overrides your saved token."
+            format_ignored_auth(resolved.ignored, source=resolved.source)
         )
 
 

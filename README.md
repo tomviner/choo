@@ -89,6 +89,9 @@ actual departure, including cancellations and missing reports.
 
 Journey options work before or after the route: `choo --at 08:30 pad rdg`
 and `choo pad rdg --at 08:30` ask for the same trains.
+When a train terminates at your destination, Choo shows its scheduled arrival
+time from the board. Otherwise, Choo prints each train's dated `choo service`
+command so you can check its arrival time and calling points.
 
 Choo normally searches an hour from now or from the time you give with `--at`.
 An arrival window can include trains just before that time; it is not an arrive-by deadline.
@@ -320,7 +323,10 @@ Stations can be specified as:
 | `CHOO_ALIAS_*` | Station aliases (e.g., `CHOO_ALIAS_HOME=HHY`) |
 
 Station aliases are case-insensitive. Blank alias overrides are ignored.
-Both token variables take precedence over the file saved by `choo auth`.
+Valid token variables take precedence over the file saved by `choo auth`.
+Empty, malformed or legacy (`username:password`) values are ignored with a
+warning on stderr so a saved token keeps working. A well-formed token rejected
+by RTT does not fall back to another credential.
 
 ## Check station notices
 

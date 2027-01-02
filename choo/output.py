@@ -23,6 +23,7 @@ from traintimes.sdk import station_url
 
 
 _MARKERS = "\u2776\u2777\u2778\u2779\u277a\u277b\u277c\u277d\u277e\u277f"
+_SERVICE_UID_RE = re.compile(r"^[A-Z][0-9]{5}$")
 
 
 def stderr_console() -> Console:
@@ -186,6 +187,69 @@ def watch_action(console, label, args, *, action="watch"):
     return text
 
 
+def _append_next_details(line, svc, evt, arrivals, arrival, reference) -> None:
+    if arrival:
+        arr_clock = _clock(arrival.public_time, arrival.public_date, reference)
+        line.append(f" · arr {arr_clock} ")
+        line.append("(scheduled)", style="dim")
+    if names := _endpoints(svc, arrivals):
+        line.append(" · from " if arrivals else " · to ").append(names)
+    if _request_stop(evt, svc.is_passenger):
+        line.append(" — Request stop", style="bold")
+    if reasons := _reasons(evt.reasons):
+        line.append(" — " + reasons)
+
+
+def _next_row(
+    console: Console,
+    svc: LocationService,
+    marker: str,
+    to_station: str | None,
+    arrivals: bool,
+    reference,
+    response: LocationResponse,
+    row_label: str,
+) -> tuple[Text, bool]:
+    evt = svc.location_detail
+    dep, status, timed = _call(evt, arrivals, reference, svc.planned_cancel)
+    cancelled = status.plain == "Cancelled"
+    timed = timed and svc.is_passenger
+    plat = _boarding_platform(svc, arrivals, timed, response.system_status)
+    countdown = (
+        f"{svc.countdown_minutes}m"
+        if timed and svc.countdown_minutes is not None
+        else ""
+    )
+    arrival = (
+        None
+        if arrivals or cancelled or not svc.is_passenger
+        else response.arrival_at(svc, to_station)
+    )
+
+    line = Text()
+    line.append(row_label, style="bold yellow")
+    args = f"{svc.service_uid} {to_station} --on {svc.run_date}"
+    line.append_text(watch_action(console, marker, args))
+    line.append(" ")
+    line.append(f"{dep} ")
+    if mode := _mode(svc):
+        line.append(f"{mode} ", style="bold")
+    if plat:
+        line.append(f"Plat {plat} ")
+    line.append_text(status)
+    if timed and (progress := _train_progress(svc, evt, arrivals)):
+        line.append(f" · {progress}", style="bold")
+    if countdown:
+        line.append(f" ({countdown})")
+    _append_next_details(line, svc, evt, arrivals, arrival, reference)
+    needs_service = (
+        not arrivals
+        and arrival is None
+        and bool(_SERVICE_UID_RE.fullmatch(svc.service_uid))
+    )
+    return line, needs_service
+
+
 def format_next(
     console: Console,
     response: LocationResponse,
@@ -201,41 +265,36 @@ def format_next(
         console.print("No trains found.")
         return
 
+    any_service = False
     reference = response.query_date or datetime.now(GB_TIME).date()
     for i, svc in enumerate(services):
-        marker = _marker(i)
-        evt = svc.location_detail
-        dep, status, timed = _call(evt, arrivals, reference, svc.planned_cancel)
-        timed = timed and svc.is_passenger
-        plat = _boarding_platform(svc, arrivals, timed, response.system_status)
-        countdown = (
-            f"{svc.countdown_minutes}m"
-            if timed and svc.countdown_minutes is not None
-            else ""
+        line, needs_service = _next_row(
+            console,
+            svc,
+            _marker(i),
+            to_station,
+            arrivals,
+            reference,
+            response,
+            row_label,
         )
-
-        line = Text()
-        line.append(row_label, style="bold yellow")
-        args = f"{svc.service_uid} {to_station} --on {svc.run_date}"
-        line.append_text(watch_action(console, marker, args))
-        line.append(" ")
-        line.append(f"{dep} ")
-        if mode := _mode(svc):
-            line.append(f"{mode} ", style="bold")
-        if plat:
-            line.append(f"Plat {plat} ")
-        line.append_text(status)
-        if timed and (progress := _train_progress(svc, evt, arrivals)):
-            line.append(f" · {progress}", style="bold")
-        if countdown:
-            line.append(f" ({countdown})")
-        if names := _endpoints(svc, arrivals):
-            line.append(" · from " if arrivals else " · to ").append(names)
-        if _request_stop(evt, svc.is_passenger):
-            line.append(" — Request stop", style="bold")
-        if reasons := _reasons(evt.reasons):
-            line.append(" — " + reasons)
         console.print(line)
+        if needs_service:
+            any_service = True
+            indent = "" if console.width < 40 else "  "
+            console.print(
+                Text(
+                    f"{indent}choo service {svc.service_uid} --on {svc.run_date}",
+                    style="cyan",
+                )
+            )
+    if any_service:
+        console.print(
+            Text(
+                "For arrival time and stops, run a service command above.",
+                style="dim",
+            )
+        )
 
 
 def _board_status(svc, evt, status, timed, arrivals):

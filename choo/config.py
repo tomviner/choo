@@ -8,6 +8,7 @@ Config is stored as a flat JSON object with dotted keys:
 
 import json
 import os
+from dataclasses import dataclass
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -113,15 +114,81 @@ def config_list() -> dict[str, str]:
 # Convenience functions used by the rest of the app
 
 
+@dataclass(frozen=True)
+class AuthIssue:
+    """An unusable environment credential ignored by Choo."""
+
+    var: str
+    kind: str
+
+
+@dataclass(frozen=True)
+class AuthResolution:
+    """Effective RTT token, its source, and any ignored environment overrides."""
+
+    token: str | None
+    source: str | None
+    ignored: tuple[AuthIssue, ...] = ()
+
+
+def _token_issue(value: str) -> str | None:
+    if ":" in value:
+        return "legacy"
+    if (
+        not value.isascii()
+        or not value.isprintable()
+        or any(c.isspace() for c in value)
+    ):
+        return "malformed"
+    return None
+
+
+def resolve_auth() -> AuthResolution:
+    """Resolve the effective RTT token, ignoring empty or unusable env overrides."""
+    ignored: list[AuthIssue] = []
+    for var in ("CHOO_AUTH", "RTT_AUTH"):
+        raw = os.environ.get(var)
+        if not raw or not raw.strip():
+            continue
+        if issue := _token_issue(raw):
+            ignored.append(AuthIssue(var, issue))
+            continue
+        return AuthResolution(raw, var, tuple(ignored))
+    path = _config_dir() / "auth"
+    if path.exists():
+        saved = path.read_text().strip()
+        if saved and _token_issue(saved) is None:
+            return AuthResolution(saved, "saved", tuple(ignored))
+    return AuthResolution(None, None, tuple(ignored))
+
+
+def _issue_label(issue: AuthIssue) -> str:
+    return (
+        "old username:password format"
+        if issue.kind == "legacy"
+        else "invalid token format"
+    )
+
+
+def format_ignored_auth(
+    issues: tuple[AuthIssue, ...], *, source: str | None = None
+) -> str:
+    """Explain ignored environment credentials without revealing their values."""
+    details = " and ".join(f"{i.var} ({_issue_label(i)})" for i in issues)
+    if source is not None:
+        target = "saved token" if source == "saved" else source
+        return f"Warning: ignoring {details}; using {target}."
+    unset = " ".join(f"-u {i.var}" for i in issues)
+    return (
+        f"Ignoring {details}; Choo needs an RTT portal token.\n"
+        f"Run choo auth to save a token, or bypass it once:\n"
+        f"  env {unset} choo ..."
+    )
+
+
 def get_auth() -> str | None:
     """Read a private refresh token from the environment or configuration."""
-    value = os.environ.get("CHOO_AUTH") or os.environ.get("RTT_AUTH")
-    path = _config_dir() / "auth"
-    if not value and path.exists():
-        value = path.read_text().strip()
-    if value and (":" in value or any(c.isspace() for c in value)):
-        return None
-    return value or None
+    return resolve_auth().token
 
 
 def save_token(token: str) -> None:

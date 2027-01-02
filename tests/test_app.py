@@ -621,6 +621,18 @@ class TestAuthCommand:
         assert result.exit_code == 1
         assert not requests_mock.called
 
+    def test_auth_warns_legacy_env_ignored_not_overriding(
+        self, monkeypatch, requests_mock
+    ):
+        monkeypatch.setenv("RTT_AUTH", "dummyuser:dummypass")
+        requests_mock.get(rm.ANY, json={"token": "access"})
+        result = runner.invoke(app, ["auth"], input="private-token\n")
+        assert result.exit_code == 0
+        assert "overrides" not in result.output
+        assert "RTT_AUTH" in result.stderr
+        assert "old username:password format" in result.stderr
+        assert "dummyuser" not in result.output and "dummypass" not in result.output
+
 
 def test_invalid_time(mock_location):
     result = runner.invoke(app, ["next", "PAD", "RDG", "--at", "25:70"])
@@ -884,3 +896,344 @@ def test_narrow_help():
     examples = runner.invoke(app, ["help"], env={"COLUMNS": "36"})
     assert "choo board PAD --arrivals\n" in examples.output
     assert max(map(len, examples.output.splitlines())) <= 36
+
+
+class TestAuthPrecedenceAndRecovery:
+    def _save_token(self, tmp_path, token="saved-dummy-token"):
+        folder = tmp_path / "choo"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "auth").write_text(token)
+
+    def test_legacy_rtt_auth_warns_and_uses_saved_token(
+        self, monkeypatch, tmp_path, requests_mock
+    ):
+        self._save_token(tmp_path)
+        monkeypatch.setenv("CHOO_AUTH", "")
+        monkeypatch.setenv("RTT_AUTH", "dummyuser:dummypass")
+        requests_mock.get(TOKEN_URL, json={"token": "access"})
+        requests_mock.get(LOCATION_URL, json=SAMPLE_LOCATION_JSON)
+        result = runner.invoke(app, ["board", "HIB"])
+        assert result.exit_code == 0, result.output
+        assert "W12345" in result.stdout
+        assert "RTT_AUTH" in result.stderr
+        assert "old username:password format" in result.stderr
+        assert "saved token" in result.stderr
+        assert "dummyuser" not in result.output and "dummypass" not in result.output
+        assert (
+            requests_mock.request_history[0].headers["Authorization"]
+            == "Bearer saved-dummy-token"
+        )
+
+    def test_legacy_rtt_auth_warning_does_not_corrupt_json_stdout(
+        self, monkeypatch, tmp_path, requests_mock
+    ):
+        self._save_token(tmp_path)
+        monkeypatch.setenv("CHOO_AUTH", "")
+        monkeypatch.setenv("RTT_AUTH", "dummyuser:dummypass")
+        requests_mock.get(TOKEN_URL, json={"token": "access"})
+        requests_mock.get(LOCATION_URL, json=SAMPLE_LOCATION_JSON)
+        result = runner.invoke(app, ["board", "HIB", "--json"])
+        assert result.exit_code == 0, result.output
+        data = json.loads(result.stdout)
+        assert data["services"][0]["serviceUid"] == "W12345"
+        assert "RTT_AUTH" in result.stderr
+        assert "RTT_AUTH" not in result.stdout
+        assert "dummyuser" not in result.output and "dummypass" not in result.output
+
+    def test_malformed_choo_auth_warns_and_uses_saved_token(
+        self, monkeypatch, tmp_path, requests_mock
+    ):
+        self._save_token(tmp_path)
+        monkeypatch.setenv("CHOO_AUTH", "bad token value")
+        requests_mock.get(TOKEN_URL, json={"token": "access"})
+        requests_mock.get(LOCATION_URL, json=SAMPLE_LOCATION_JSON)
+        result = runner.invoke(app, ["HIB", "MOG", "--html"])
+        assert result.exit_code == 0, result.output
+        assert result.stdout.startswith("<!doctype html>")
+        assert "CHOO_AUTH" in result.stderr
+        assert "invalid token format" in result.stderr
+        assert "bad token value" not in result.output
+
+    def test_empty_env_uses_saved_token_without_warning(
+        self, monkeypatch, tmp_path, requests_mock
+    ):
+        self._save_token(tmp_path)
+        monkeypatch.setenv("CHOO_AUTH", "")
+        monkeypatch.setenv("RTT_AUTH", "")
+        requests_mock.get(TOKEN_URL, json={"token": "access"})
+        requests_mock.get(LOCATION_URL, json=SAMPLE_LOCATION_JSON)
+        result = runner.invoke(app, ["board", "HIB", "--json"])
+        assert result.exit_code == 0
+        assert json.loads(result.stdout)["services"]
+        assert "Warning" not in result.stderr
+
+    def test_legacy_rtt_auth_without_saved_token_gives_bypass_command(
+        self, monkeypatch, requests_mock
+    ):
+        monkeypatch.setenv("CHOO_AUTH", "")
+        monkeypatch.setenv("RTT_AUTH", "dummyuser:dummypass")
+        result = runner.invoke(app, ["board", "PAD"])
+        assert result.exit_code == 1
+        assert "RTT_AUTH" in result.stderr
+        assert "old username:password format" in result.stderr
+        assert "env -u RTT_AUTH choo ..." in result.stderr
+        assert "choo auth" in result.stderr
+        assert "dummyuser" not in result.output and "dummypass" not in result.output
+        assert not requests_mock.called
+
+    @pytest.mark.parametrize("var", ["CHOO_AUTH", "RTT_AUTH"])
+    def test_remotely_rejected_env_token_never_switches_to_saved(
+        self, monkeypatch, tmp_path, requests_mock, var
+    ):
+        self._save_token(tmp_path, "good-saved-token")
+        monkeypatch.setenv(var, "revoked-env-token")
+        requests_mock.get(TOKEN_URL, status_code=401)
+        result = runner.invoke(app, ["board", "PAD", "--json"])
+        assert result.exit_code == 1
+        assert result.stdout == ""
+        assert "RTT denied access" in result.stderr
+        assert var in result.stderr
+        assert f"env -u {var} choo ..." in result.stderr
+        assert "revoked-env-token" not in result.output
+        assert "old username:password" not in result.stderr
+        assert requests_mock.call_count == 1
+        assert (
+            requests_mock.last_request.headers["Authorization"]
+            == "Bearer revoked-env-token"
+        )
+
+    def test_remotely_rejected_saved_token(self, tmp_path, requests_mock):
+        self._save_token(tmp_path, "expired-saved-token")
+        requests_mock.get(TOKEN_URL, status_code=403)
+        result = runner.invoke(app, ["board", "PAD"])
+        assert result.exit_code == 1
+        assert "saved token" in result.stderr
+        assert "choo auth" in result.stderr
+        assert "expired-saved-token" not in result.output
+
+
+class TestNextArrivalsAndServiceCommands:
+    def _vic_hib_payload(self, services):
+        return {
+            "query": {
+                "location": {
+                    "description": "London Victoria",
+                    "shortCodes": ["VIC"],
+                    "longCodes": ["TIPLOC:VICTRIC"],
+                },
+                "filterTo": {
+                    "description": "High Brooms",
+                    "shortCodes": ["HIB"],
+                    "longCodes": ["TIPLOC:HIBROMS"],
+                },
+            },
+            "services": services,
+        }
+
+    def _service(
+        self,
+        uid,
+        dep,
+        dest_name,
+        dest_crs,
+        dest_arr,
+        *,
+        run_date="2027-01-03",
+        cancelled=False,
+        dest_tiploc="TIPLOC:HSTNGS",
+    ):
+        return {
+            "scheduleMetadata": {
+                "identity": uid,
+                "departureDate": run_date,
+                "operator": {"code": "SE", "name": "Southeastern"},
+                "modeType": "TRAIN",
+                "inPassengerService": True,
+            },
+            "origin": [
+                {
+                    "location": {
+                        "description": "London Victoria",
+                        "shortCodes": ["VIC"],
+                    },
+                    "temporalData": {"scheduleAdvertised": dep},
+                }
+            ],
+            "destination": [
+                {
+                    "location": {
+                        "description": dest_name,
+                        "shortCodes": [dest_crs] if dest_crs else [],
+                        "longCodes": [dest_tiploc] if dest_tiploc else [],
+                    },
+                    "temporalData": {"scheduleAdvertised": dest_arr},
+                }
+            ],
+            "temporalData": {
+                "displayAs": "CANCELLED" if cancelled else "CALL",
+                "departure": {"scheduleAdvertised": dep, "isCancelled": cancelled},
+            },
+        }
+
+    @freeze_time("2027-01-02 08:15:00")
+    def test_intermediate_vs_terminus_and_no_extra_requests(
+        self, monkeypatch, requests_mock
+    ):
+        monkeypatch.setenv("CHOO_AUTH", "token")
+        requests_mock.get(TOKEN_URL, json={"token": "access"})
+        payload = self._vic_hib_payload(
+            [
+                self._service(
+                    "W12345",
+                    "2027-01-03T09:05:00",
+                    "Hastings",
+                    "HGS",
+                    "2027-01-03T10:45:00",
+                ),
+                self._service(
+                    "Q56789",
+                    "2027-01-03T09:20:00",
+                    "High Brooms",
+                    "HIB",
+                    "2027-01-03T10:08:00",
+                    dest_tiploc="TIPLOC:HIBROMS",
+                ),
+            ]
+        )
+        requests_mock.get(LOCATION_URL, json=payload)
+        result = runner.invoke(
+            app,
+            ["VIC", "HIB", "--on", "tomorrow", "--at", "09:00"],
+            env={"COLUMNS": "80"},
+        )
+        assert result.exit_code == 0, result.output
+        assert requests_mock.call_count == 2  # token + 1 location only
+        assert "10:45" not in result.stdout  # never show Hastings arrival as HIB
+        assert "choo service W12345 --on 2027-01-03" in result.stdout
+        assert "arr 10:08 (scheduled)" in result.stdout
+        assert "choo service Q56789" not in result.stdout
+        assert "For arrival time and stops" in result.stdout
+
+    @freeze_time("2027-01-02 08:15:00")
+    def test_narrow_width_and_html_match(self, monkeypatch, requests_mock):
+        import re
+        from html import unescape
+
+        monkeypatch.setenv("CHOO_AUTH", "token")
+        requests_mock.get(TOKEN_URL, json={"token": "access"})
+        payload = self._vic_hib_payload(
+            [
+                self._service(
+                    "W12345",
+                    "2027-01-03T09:05:00",
+                    "Hastings",
+                    "HGS",
+                    "2027-01-03T10:45:00",
+                ),
+            ]
+        )
+        requests_mock.get(LOCATION_URL, json=payload)
+        env = {"COLUMNS": "36"}
+        args = ["VIC", "HIB", "--on", "tomorrow", "--at", "09:00"]
+        plain = runner.invoke(app, args, env=env)
+        page = runner.invoke(app, [*args, "--html"], env=env)
+        assert plain.exit_code == page.exit_code == 0
+        # Command fits unbroken on a single 36-column line.
+        assert "\nchoo service W12345 --on 2027-01-03\n" in plain.stdout
+        assert max(map(len, plain.stdout.splitlines())) <= 36
+        code = page.stdout.split("<code>")[1].split("</code>")[0]
+        text = unescape(re.sub(r"<[^>]+>", "", code))
+        assert text == plain.output
+        assert max(map(len, text.splitlines())) <= 36
+        assert code.count("data-choo-watch") == 1
+
+    @freeze_time("2027-01-02 23:40:00")
+    def test_overnight_trains_use_start_date_and_arrival_date(
+        self, monkeypatch, requests_mock
+    ):
+        monkeypatch.setenv("CHOO_AUTH", "token")
+        requests_mock.get(TOKEN_URL, json={"token": "access"})
+        payload = self._vic_hib_payload(
+            [
+                # Started on 2027-01-02, boards after midnight, continues to Hastings
+                self._service(
+                    "W76945",
+                    "2027-01-03T00:15:00",
+                    "Hastings",
+                    "HGS",
+                    "2027-01-03T01:55:00",
+                    run_date="2027-01-02",
+                ),
+                # Departs 23:50 on 2027-01-02, terminates at HIB after midnight
+                self._service(
+                    "Q56789",
+                    "2027-01-02T23:50:00",
+                    "High Brooms",
+                    "HIB",
+                    "2027-01-03T00:38:00",
+                    run_date="2027-01-02",
+                    dest_tiploc="TIPLOC:HIBROMS",
+                ),
+            ]
+        )
+        requests_mock.get(LOCATION_URL, json=payload)
+        result = runner.invoke(
+            app,
+            ["VIC", "HIB", "--on", "2027-01-02", "--at", "23:45"],
+            env={"COLUMNS": "100"},
+        )
+        assert result.exit_code == 0, result.output
+        assert "choo service W76945 --on 2027-01-02" in result.stdout
+        assert "arr 03 Jan 00:38 (scheduled)" in result.stdout
+
+    @freeze_time("2027-01-02 08:15:00")
+    def test_two_trains_at_same_time_and_cancelled_train(
+        self, monkeypatch, requests_mock
+    ):
+        monkeypatch.setenv("CHOO_AUTH", "token")
+        requests_mock.get(TOKEN_URL, json={"token": "access"})
+        payload = self._vic_hib_payload(
+            [
+                self._service(
+                    "A11111",
+                    "2027-01-03T09:05:00",
+                    "Hastings",
+                    "HGS",
+                    "2027-01-03T10:45:00",
+                ),
+                self._service(
+                    "B22222",
+                    "2027-01-03T09:05:00",
+                    "Tunbridge Wells",
+                    "TBW",
+                    "2027-01-03T10:02:00",
+                ),
+                # Cancelled train terminating at HIB must NOT show scheduled arrival
+                self._service(
+                    "C33333",
+                    "2027-01-03T09:20:00",
+                    "High Brooms",
+                    "HIB",
+                    "2027-01-03T10:08:00",
+                    cancelled=True,
+                    dest_tiploc="TIPLOC:HIBROMS",
+                ),
+            ]
+        )
+        requests_mock.get(LOCATION_URL, json=payload)
+        args = ["VIC", "HIB", "--on", "tomorrow", "--at", "09:00"]
+        result = runner.invoke(app, args, env={"COLUMNS": "100"})
+        assert result.exit_code == 0, result.output
+        assert "choo service A11111 --on 2027-01-03" in result.stdout
+        assert "choo service B22222 --on 2027-01-03" in result.stdout
+        assert "choo service C33333 --on 2027-01-03" in result.stdout
+        assert "arr 10:08" not in result.stdout
+        assert result.stdout.index("A11111") < result.stdout.index("B22222")
+        assert result.stdout.index("B22222") < result.stdout.index("C33333")
+        # --json stays clean machine-readable JSON with crs and publicDate
+        raw = runner.invoke(app, [*args, "--json"])
+        assert raw.exit_code == 0
+        data = json.loads(raw.stdout)
+        assert len(data["services"]) == 3
+        assert data["services"][2]["destination"][0]["crs"] == "HIB"
+        assert data["services"][2]["destination"][0]["publicDate"] == "2027-01-03"

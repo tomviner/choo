@@ -20,7 +20,22 @@ class TemporaryError(ResponseError):
     """A connection or server failure, not an auth or quota error."""
 
 
-def _get(path, token, **params):
+def _denied_message(auth_source: str | None) -> str:
+    if auth_source in ("CHOO_AUTH", "RTT_AUTH"):
+        return (
+            f"RTT denied access for {auth_source}. Update it with the copied token "
+            f"(not its ID), or bypass it once:\n"
+            f"  env -u {auth_source} choo ..."
+        )
+    if auth_source == "saved":
+        return (
+            "RTT denied access for your saved token. "
+            "Run choo auth with the copied token, not its ID."
+        )
+    return "RTT denied access. Run choo auth with the copied token, not its ID."
+
+
+def _get(path, token, *, auth_source=None, **params):
     try:
         r = requests.get(
             BASE + path,
@@ -32,9 +47,7 @@ def _get(path, token, **params):
     except requests.RequestException:
         raise TemporaryError("Could not reach Realtime Trains. Try again.") from None
     if r.status_code in (401, 403):
-        raise ResponseError(
-            "RTT denied access. Run choo auth with the copied token, not its ID."
-        )
+        raise ResponseError(_denied_message(auth_source))
     if r.status_code == 429:
         wait = r.headers.get("Retry-After")
         raise ResponseError(
@@ -62,9 +75,9 @@ def _get(path, token, **params):
         raise ResponseError("Invalid JSON from RTT.") from None
 
 
-def exchange(refresh):
+def exchange(refresh, *, auth_source=None):
     """Exchange the portal token. Never persist the short-lived result."""
-    data = _get("api/get_access_token", refresh)
+    data = _get("api/get_access_token", refresh, auth_source=auth_source)
     if not isinstance(data, dict) or not data.get("token"):
         raise ResponseError("RTT did not issue an access token.")
     return data["token"]
@@ -97,14 +110,20 @@ def _hhmm(value):
 
 
 def _pairs(stops):
-    return [
-        dict(
-            description=stop["location"]["description"],
-            tiploc=(stop["location"].get("longCodes") or [""])[0],
-            publicTime=_hhmm(_local(stop["temporalData"].get("scheduleAdvertised"))),
+    pairs = []
+    for stop in stops or []:
+        scheduled = _local((stop.get("temporalData") or {}).get("scheduleAdvertised"))
+        loc = stop["location"]
+        pairs.append(
+            dict(
+                description=loc["description"],
+                crs=(loc.get("shortCodes") or [None])[0],
+                tiploc=(loc.get("longCodes") or [""])[0],
+                publicTime=_hhmm(scheduled),
+                publicDate=scheduled.date() if scheduled else None,
+            )
         )
-        for stop in stops or []
-    ]
+    return pairs
 
 
 def _metadata(item):
@@ -317,8 +336,13 @@ def _board(data, req):
     )
 
 
-def location(req, token):
-    data = _get("gb-nr/location", exchange(token), **location_params(req))
+def location(req, token, *, auth_source=None):
+    data = _get(
+        "gb-nr/location",
+        exchange(token, auth_source=auth_source),
+        auth_source=auth_source,
+        **location_params(req),
+    )
     try:
         return _board(data, req)
     except (KeyError, TypeError, AttributeError, ValueError):
@@ -335,8 +359,13 @@ def service_params(req):
     return {"identity": req.service_uid, "departureDate": req.date.isoformat()}
 
 
-def service(req, token):
-    data = _get("gb-nr/service", exchange(token), **service_params(req))
+def service(req, token, *, auth_source=None):
+    data = _get(
+        "gb-nr/service",
+        exchange(token, auth_source=auth_source),
+        auth_source=auth_source,
+        **service_params(req),
+    )
     try:
         item = data["service"]
         health = SystemStatus.model_validate(data.get("systemStatus") or {})

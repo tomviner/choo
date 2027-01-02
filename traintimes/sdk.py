@@ -5,7 +5,7 @@ from urllib.parse import urlencode
 
 from dotenv import load_dotenv
 
-from choo.config import get_auth
+from choo.config import format_ignored_auth, resolve_auth
 
 from . import ng
 from .models import LocationRequest, LocationResponse, ServiceRequest, ServiceResponse
@@ -25,12 +25,17 @@ def station_url(crs: str | None) -> str | None:
 class RTTBase:
     """A request whose URL is safe to inspect without signing in."""
 
+    def _resolve_auth(self):
+        resolved = resolve_auth()
+        if not resolved.token:
+            if resolved.ignored:
+                raise ResponseError(format_ignored_auth(resolved.ignored))
+            raise ResponseError("Set a Realtime Trains token with choo auth.")
+        return resolved
+
     @property
     def auth(self):
-        token = get_auth()
-        if not token:
-            raise ResponseError("Set a Realtime Trains token with choo auth.")
-        return token
+        return self._resolve_auth().token
 
     @property
     def uri(self):
@@ -55,7 +60,8 @@ class Location(RTTBase):
         return ng.location_params(self.request)
 
     def get(self) -> LocationResponse:
-        return ng.location(self.request, self.auth)
+        auth = self._resolve_auth()
+        return ng.location(self.request, auth.token, auth_source=auth.source)
 
 
 class Service(RTTBase):
@@ -71,4 +77,5 @@ class Service(RTTBase):
         return ng.service_params(self.request)
 
     def get(self) -> ServiceResponse:
-        return ng.service(self.request, self.auth)
+        auth = self._resolve_auth()
+        return ng.service(self.request, auth.token, auth_source=auth.source)

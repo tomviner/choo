@@ -19,8 +19,10 @@ def offline(monkeypatch, tmp_path, requests_mock):
     def unexpected():
         pytest.fail("The demo must not look for credentials")
 
-    monkeypatch.setattr("choo.app.get_auth", unexpected)
-    monkeypatch.setattr("traintimes.sdk.get_auth", unexpected)
+    monkeypatch.setattr("choo.config.get_auth", unexpected)
+    monkeypatch.setattr("choo.config.resolve_auth", unexpected)
+    monkeypatch.setattr("choo.app.resolve_auth", unexpected)
+    monkeypatch.setattr("traintimes.sdk.resolve_auth", unexpected)
     yield
     assert not requests_mock.called
     assert not (tmp_path / "choo").exists()

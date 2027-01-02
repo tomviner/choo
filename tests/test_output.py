@@ -447,3 +447,44 @@ def test_narrow_board_multiple_dates_and_service():
     assert "Plat 7 (unconfirmed)" in text and "+2 min" in text
     assert "W12345\n2026-03-14" in text and "A98765\n2026-03-15" in text
     assert max(map(len, text.splitlines())) <= 36
+
+
+def test_arrival_at_tiploc_string_and_anomalies():
+    svc = _make_location_service(
+        destination=[
+            {
+                "tiploc": "TIPLOC:WINDSRE",
+                "description": "Windsor & Eton Riverside",
+                "publicTime": "1520",
+                "publicDate": "2026-03-14",
+            }
+        ]
+    )
+    # Single-string tiploc on filter.to matches without CRS
+    resp = _make_location_response(
+        [svc],
+        filter={"to": {"name": "Windsor & Eton Riverside", "tiploc": "WINDSRE"}},
+    )
+    assert resp.arrival_at(svc).public_time == "1520"
+    # Arrival earlier than booked departure is ignored
+    bad_svc = _make_location_service()
+    bad_data = bad_svc.model_dump(by_alias=True)
+    bad_data["locationDetail"]["gbttBookedDepartureDate"] = "2026-03-15"
+    bad_data["destination"] = [
+        {
+            "tiploc": "WINDSRE",
+            "crs": "WNR",
+            "description": "Windsor & Eton Riverside",
+            "publicTime": "1400",
+            "publicDate": "2026-03-14",
+        }
+    ]
+    bad = LocationService.model_validate(bad_data)
+    assert resp.arrival_at(bad, "WNR") is None
+    # Conflicting duplicate destinations with different times return None
+    dup_data = bad_svc.model_dump(by_alias=True)
+    dup_data["destination"] = [
+        {"tiploc": "WINDSRE", "crs": "WNR", "description": "W", "publicTime": "1520"},
+        {"tiploc": "WINDSRE", "crs": "WNR", "description": "W", "publicTime": "1525"},
+    ]
+    assert resp.arrival_at(LocationService.model_validate(dup_data), "WNR") is None
