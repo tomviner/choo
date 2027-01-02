@@ -388,6 +388,11 @@ a live station and service lookup. These count towards your quota.
 
 ## Release history
 
+### 0.4.6 — 2027-01-02
+
+- Show when each train reaches your destination in `choo`, such as `09:16 (HIB 10:04)`. `Location.arrivals_for()` gives Python users the same.
+- List a loop train once, not once for every time it calls at your destination.
+
 ### 0.4.5 — 2027-01-02
 
 - List each train’s UID in `choo`, with one `choo service` command below instead of one per train.
