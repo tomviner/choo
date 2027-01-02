@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.4.5 — 2027-01-02
+
 - List each train’s UID in `choo`, with one `choo service` command below instead of one per train.
 
 ## 0.4.4 — 2027-01-02
