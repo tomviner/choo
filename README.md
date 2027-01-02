@@ -89,8 +89,10 @@ actual departure, including cancellations and missing reports.
 
 Journey options work before or after the route: `choo --at 08:30 pad rdg`
 and `choo pad rdg --at 08:30` ask for the same trains.
-When a train terminates at your destination, Choo shows its scheduled arrival
-time from the board. Each train ends with its UID. For its calling points and
+Each departure is followed by when that train reaches your destination:
+`09:16 (HIB 10:04)`. The time is as live as the departure unless it says
+`scheduled` or `expected`. Look out for `(HIB cancelled)`: the train runs, but
+won't stop there. Each train ends with its UID. For its calling points and
 times, put that UID in the `choo service` command shown under the list.
 
 Choo normally searches an hour from now or from the time you give with `--at`.

@@ -187,11 +187,16 @@ def watch_action(console, label, args, *, action="watch"):
     return text
 
 
-def _append_next_details(line, svc, evt, arrivals, arrival, reference, mixed) -> None:
-    if arrival:
-        arr_clock = _clock(arrival.public_time, arrival.public_date, reference)
-        line.append(f" · arr {arr_clock} ")
-        line.append("(scheduled)", style="dim")
+def _reaches(event, crs, reference, timed) -> Text:
+    """Arrival at the destination, labelled if its basis differs from the row's."""
+    clock, status, live = _call(event, True, reference)
+    if status.plain == "Cancelled":
+        return Text.assemble("(", f"{crs} ", ("cancelled", "red"), ") ")
+    basis = "" if live == timed else " expected" if live else " scheduled"
+    return Text(f"({crs} {clock}{basis}) ")
+
+
+def _append_next_details(line, svc, evt, arrivals, mixed) -> None:
     if names := _endpoints(svc, arrivals):
         line.append(" · from " if arrivals else " · to ").append(names)
     if _SERVICE_UID_RE.fullmatch(svc.service_uid):
@@ -214,6 +219,7 @@ def _next_row(
     response: LocationResponse,
     row_label: str,
     mixed: bool,
+    reached: LocationEvent | None,
 ) -> Text:
     evt = svc.location_detail
     dep, status, timed = _call(evt, arrivals, reference, svc.planned_cancel)
@@ -225,11 +231,6 @@ def _next_row(
         if timed and svc.countdown_minutes is not None
         else ""
     )
-    arrival = (
-        None
-        if arrivals or cancelled or not svc.is_passenger
-        else response.arrival_at(svc, to_station)
-    )
 
     line = Text()
     line.append(row_label, style="bold yellow")
@@ -237,6 +238,8 @@ def _next_row(
     line.append_text(watch_action(console, marker, args))
     line.append(" ")
     line.append(f"{dep} ")
+    if reached and svc.is_passenger and not cancelled:
+        line.append_text(_reaches(reached, to_station, reference, timed))
     if mode := _mode(svc):
         line.append(f"{mode} ", style="bold")
     if plat:
@@ -246,7 +249,7 @@ def _next_row(
         line.append(f" · {progress}", style="bold")
     if countdown:
         line.append(f" ({countdown})")
-    _append_next_details(line, svc, evt, arrivals, arrival, reference, mixed)
+    _append_next_details(line, svc, evt, arrivals, mixed)
     return line
 
 
@@ -257,15 +260,16 @@ def _service_hint(console: Console, services: list[LocationService]) -> None:
     }
     if not dates:
         return
-    command = "choo service UID"
+    # Style the placeholders like the UIDs they stand for.
+    command = Text.assemble("choo service ", ("UID", "cyan"))
     # A UID alone selects today's run.
     if len(dates) > 1:
-        command += " --on DATE"
+        command.append(" --on ").append("DATE", style="cyan")
     elif dates != {datetime.now(GB_TIME).date()}:
-        command += f" --on {min(dates)}"
+        command.append(f" --on {min(dates)}")
     label = "Stops and times:"
     gap = " " if len(label) + 1 + len(command) <= console.width else "\n"
-    console.print(Text(label + gap, style="dim").append(command, style="not dim cyan"))
+    console.print(Text.assemble((label + gap, "dim"), command))
 
 
 def format_next(
@@ -275,6 +279,7 @@ def format_next(
     arrivals: bool = False,
     *,
     row_label: str = "",
+    reached: list[LocationEvent | None] | None = None,
 ) -> None:
     """Compact 'next train' display."""
     format_notices(console, response)
@@ -297,6 +302,7 @@ def format_next(
                 response,
                 row_label,
                 mixed,
+                reached[i] if reached else None,
             )
         )
     _service_hint(console, services)

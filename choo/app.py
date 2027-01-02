@@ -370,6 +370,15 @@ def _lookup(
     return following
 
 
+def _reached(web, from_crs, to_crs, response):
+    """Arrivals at the destination. The departures still stand without them."""
+    try:
+        return Location(from_crs, to_crs).arrivals_for(response)
+    except ResponseError:
+        (web or stderr_console()).print("Arrival times unavailable.")
+        return []
+
+
 def _run_next(
     from_station: str,
     to_station: str,
@@ -397,7 +406,14 @@ def _run_next(
     if json:
         typer.echo(_json.dumps(response.model_dump(by_alias=True), default=str))
     else:
-        format_next(web or Console(), response, to_station=to_crs, arrivals=arrivals)
+        reached = [] if arrivals else _reached(web, from_crs, to_crs, response)
+        format_next(
+            web or Console(),
+            response,
+            to_station=to_crs,
+            arrivals=arrivals,
+            reached=reached,
+        )
         if web:
             typer.echo(html_document(web))
 

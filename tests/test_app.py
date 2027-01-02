@@ -643,10 +643,13 @@ def test_invalid_time(mock_location):
 def test_named_commute(mock_location):
     for key, name in (("home", "Highbury & Islington"), ("work", "Moorgate")):
         assert runner.invoke(app, ["config", "alias." + key, name]).exit_code == 0
-    assert runner.invoke(app, []).exit_code == 0
-    assert mock_location.last_request.qs == {"code": ["hhy"], "filterto": ["mog"]}
-    assert runner.invoke(app, ["choo"]).exit_code == 0
-    assert mock_location.last_request.qs == {"code": ["mog"], "filterto": ["hhy"]}
+    for args, start, end in (([], "hhy", "mog"), (["choo"], "mog", "hhy")):
+        assert runner.invoke(app, args).exit_code == 0
+        board, reached = [
+            r.qs for r in mock_location.request_history[-4:] if "code" in r.qs
+        ]
+        assert board == {"code": [start], "filterto": [end]}
+        assert reached["code"] == [end] and reached["filterfrom"] == [start]
 
 
 def test_journey_help_works_offline_without_credentials(requests_mock):
@@ -761,7 +764,7 @@ def test_paste_on_first_trip(first_trip, requests_mock, tmp_path):
     assert "14:30" in result.output
     assert "test-secret" not in result.output
     assert (tmp_path / "choo" / "auth").read_text() == "test-secret"
-    assert requests_mock.last_request.qs["filterto"] == ["mog"]
+    assert requests_mock.last_request.qs["code"] == ["mog"]
     again = runner.invoke(app, ["board", "HIB"])
     assert again.exit_code == 0
     assert "Token Details" not in again.output
@@ -845,7 +848,8 @@ def test_watch_each_compact_journey(mock_location, extra):
     )
     result = runner.invoke(app, ["HIB", "WAE", "--html", *extra])
     assert result.exit_code == 0
-    assert len(mock_location.request_history) == 2
+    # Each lookup signs in, then asks once. --arrivals needs no second lookup.
+    assert len(mock_location.request_history) == (2 if extra else 4)
     assert 'data-choo-watch="W12345 WAE --on 2026-03-14">❶' in result.stdout
     assert 'data-choo-watch="Q56789 WAE --on 2026-03-13">❷' in result.stdout
     assert result.stdout.count("data-choo-watch") == 2
@@ -1107,10 +1111,11 @@ class TestNextArrivalsAndServiceCommands:
             env={"COLUMNS": "80"},
         )
         assert result.exit_code == 0, result.output
-        assert requests_mock.call_count == 2  # token + 1 location only
+        # One departures lookup and one arrivals lookup, however many trains.
+        assert requests_mock.call_count == 4
         assert "10:45" not in result.stdout  # never show Hastings arrival as HIB
         assert "to Hastings · W12345\n" in result.stdout
-        assert "arr 10:08 (scheduled) · to High Brooms · Q56789\n" in result.stdout
+        assert "to High Brooms · Q56789\n" in result.stdout
         # One command for the whole list, never repeated per train.
         assert result.stdout.count("choo service") == 1
         hint = "Stops and times: choo service UID --on 2027-01-03\n"
@@ -1188,7 +1193,6 @@ class TestNextArrivalsAndServiceCommands:
         assert "· W76945\n" in result.stdout
         # Both started today, so the UID is enough.
         assert result.stdout.endswith("Stops and times: choo service UID\n")
-        assert "arr 03 Jan 00:38 (scheduled)" in result.stdout
 
     @freeze_time("2027-01-02 23:40:00")
     def test_trains_with_different_start_dates_each_show_theirs(
@@ -1258,7 +1262,7 @@ class TestNextArrivalsAndServiceCommands:
         result = runner.invoke(app, args, env={"COLUMNS": "100"})
         assert result.exit_code == 0, result.output
         assert result.stdout.count("choo service UID --on 2027-01-03") == 1
-        assert "arr 10:08" not in result.stdout
+        assert "10:08" not in result.stdout
         assert result.stdout.index("A11111") < result.stdout.index("B22222")
         assert result.stdout.index("B22222") < result.stdout.index("C33333")
         # --json stays clean machine-readable JSON with crs and publicDate
@@ -1268,3 +1272,154 @@ class TestNextArrivalsAndServiceCommands:
         assert len(data["services"]) == 3
         assert data["services"][2]["destination"][0]["crs"] == "HIB"
         assert data["services"][2]["destination"][0]["publicDate"] == "2027-01-03"
+
+
+class TestDestinationArrivals:
+    """One arrivals lookup gives each listed train's time at the destination."""
+
+    _vic_hib_payload = TestNextArrivalsAndServiceCommands._vic_hib_payload
+    _service = TestNextArrivalsAndServiceCommands._service
+    ARGS = ["VIC", "HIB", "--on", "tomorrow", "--at", "09:00"]
+
+    def _call(self, uid, clock, run_date="2027-01-03", day="2027-01-03", **timing):
+        item = self._service(uid, "", "Hastings", "HGS", "", run_date=run_date)
+        booked = {"scheduleAdvertised": f"{day}T{clock}:00", "isCancelled": False}
+        item["temporalData"] = {"displayAs": "CALL", "arrival": booked | timing}
+        return item
+
+    def _run(self, monkeypatch, requests_mock, trains, calls, args=None, **kw):
+        monkeypatch.setenv("CHOO_AUTH", "token")
+        requests_mock.get(TOKEN_URL, json={"token": "access"})
+        board = self._vic_hib_payload(trains)
+        requests_mock.get(LOCATION_URL + "?filterTo=HIB", json=board)
+        reply = kw or {"json": self._vic_hib_payload(calls)}
+        self.lookup = requests_mock.get(LOCATION_URL + "?filterFrom=VIC", **reply)
+        env = {"COLUMNS": "100"}
+        result = runner.invoke(app, args or self.ARGS, env=env)
+        assert result.exit_code == 0, result.output
+        return result
+
+    def _train(self, uid="W12345", dep="2027-01-03T09:16:00", **kw):
+        end = "2027-01-03T10:45:00"
+        return self._service(uid, dep, "Hastings", "HGS", end, **kw)
+
+    @freeze_time("2027-01-02 08:15:00")
+    def test_matches_each_train_by_uid_and_start_date(self, monkeypatch, requests_mock):
+        result = self._run(
+            monkeypatch,
+            requests_mock,
+            [self._train(), self._train("A11111"), self._train("B22222")],
+            [
+                self._call("A11111", "10:09"),
+                self._call("W12345", "10:04"),
+                # Same UID on another day is a different train.
+                self._call("B22222", "10:20", run_date="2027-01-02"),
+            ],
+        )
+        assert "❶ 09:16 (HIB 10:04) Scheduled" in result.stdout
+        assert "❷ 09:16 (HIB 10:09) Scheduled" in result.stdout
+        assert "❸ 09:16 Scheduled" in result.stdout
+        assert self.lookup.call_count == 1
+        # From the first departure to the end of the last journey, plus an hour.
+        assert self.lookup.last_request.qs == {
+            "code": ["hib"],
+            "filterfrom": ["vic"],
+            "timefrom": ["2027-01-03t09:16:00"],
+            "timewindow": ["149"],
+        }
+
+    @freeze_time("2027-01-02 08:15:00")
+    def test_loop_train_uses_the_first_call_after_boarding(
+        self, monkeypatch, requests_mock
+    ):
+        # RTT lists the departure once per call at the destination.
+        result = self._run(
+            monkeypatch,
+            requests_mock,
+            [self._train(), self._train()],
+            [self._call("W12345", t) for t in ("10:30", "09:05", "09:25")],
+        )
+        assert "❶ 09:16 (HIB 09:25) Scheduled" in result.stdout
+        assert "❷" not in result.stdout
+
+    @freeze_time("2027-01-02 08:15:00")
+    def test_cancelled_stop_is_not_given_a_time(self, monkeypatch, requests_mock):
+        result = self._run(
+            monkeypatch,
+            requests_mock,
+            [self._train()],
+            [self._call("W12345", "10:04", isCancelled=True)],
+        )
+        assert "❶ 09:16 (HIB cancelled) Scheduled" in result.stdout
+        assert "10:04" not in result.stdout
+
+    @freeze_time("2027-01-03 09:10:00")
+    @pytest.mark.parametrize(
+        "leaves, reaches, shown",
+        [
+            (True, True, "09:18 (HIB 10:07)"),
+            (True, False, "09:18 (HIB 10:04 scheduled)"),
+            (False, True, "09:16 (HIB 10:07 expected)"),
+        ],
+    )
+    def test_forecast_and_timetable_are_not_confused(
+        self, monkeypatch, requests_mock, leaves, reaches, shown
+    ):
+        train = self._train()
+        if leaves:
+            late = {"realtimeForecast": "2027-01-03T09:18:00"}
+            train["temporalData"]["departure"] |= late
+        late = {"realtimeForecast": "2027-01-03T10:07:00"} if reaches else {}
+        calls = [self._call("W12345", "10:04", **late)]
+        args = ["VIC", "HIB"]
+        result = self._run(monkeypatch, requests_mock, [train], calls, args)
+        assert "❶ " + shown in result.stdout
+
+    @freeze_time("2027-01-02 23:40:00")
+    def test_arrival_after_midnight_shows_its_date(self, monkeypatch, requests_mock):
+        train = self._train(dep="2027-01-02T23:50:00", run_date="2027-01-02")
+        calls = [self._call("W12345", "00:38", run_date="2027-01-02")]
+        args = ["VIC", "HIB", "--on", "2027-01-02", "--at", "23:45"]
+        result = self._run(monkeypatch, requests_mock, [train], calls, args)
+        assert "❶ 23:50 (HIB 03 Jan 00:38) Scheduled" in result.stdout
+
+    @freeze_time("2027-01-02 08:15:00")
+    @pytest.mark.parametrize("html", [False, True])
+    def test_departures_survive_a_failed_arrivals_lookup(
+        self, monkeypatch, requests_mock, html
+    ):
+        args = [*self.ARGS, *(["--html"] if html else [])]
+        result = self._run(
+            monkeypatch, requests_mock, [self._train()], [], args, status_code=429
+        )
+        shown = result.stdout if html else result.stderr
+        assert "Arrival times unavailable." in shown
+        assert "09:16" in result.stdout and "(HIB" not in result.stdout.split("❶")[1]
+
+    @freeze_time("2027-01-02 08:15:00")
+    def test_json_makes_no_extra_request(self, monkeypatch, requests_mock):
+        args = [*self.ARGS, "--json"]
+        self._run(monkeypatch, requests_mock, [self._train()], [], args)
+        assert not self.lookup.called
+
+    @freeze_time("2027-01-02 08:15:00")
+    def test_placeholder_is_styled_like_the_uids(self, monkeypatch, requests_mock):
+        args = [*self.ARGS, "--html"]
+        page = self._run(monkeypatch, requests_mock, [self._train()], [], args).stdout
+        styles = [
+            page.split(f">{uid}</span>")[0].rsplit("<span ", 1)[1]
+            for uid in ("W12345", "UID")
+        ]
+        assert styles[0] == styles[1] and "color" in styles[0]
+        assert "</span>choo service <span" in page  # the rest stays plain
+
+
+def test_arrivals_lookup_needs_a_destination_and_a_time(mock_location):
+    from traintimes.sdk import Location
+
+    board = Location("HIB", "WAE").get()
+    assert Location("HIB").arrivals_for(board) == [None]
+    board.services[0].location_detail.gbtt_booked_departure = None
+    asked = mock_location.call_count
+    assert Location("HIB", "WAE").arrivals_for(board) == [None]
+    assert mock_location.call_count == asked

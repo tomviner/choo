@@ -233,21 +233,6 @@ class LocationService(BaseModel):
     countdown_minutes: int | None = Field(default=None, alias="countdownMinutes")
 
 
-def _tiploc_codes(value: str | list[str] | None) -> set[str]:
-    if not value:
-        return set()
-    codes = [value] if isinstance(value, str) else value
-    return {code.split(":")[-1].upper() for code in codes if code}
-
-
-def _matches_target(dest: Pair, crs: str, tiplocs: set[str]) -> bool:
-    if not dest.public_time:
-        return False
-    if crs and dest.crs and dest.crs.upper() == crs:
-        return True
-    return bool(dest.tiploc and dest.tiploc.split(":")[-1].upper() in tiplocs)
-
-
 class LocationResponse(BaseModel):
     """Full response payload for the location line-up endpoint."""
 
@@ -268,31 +253,6 @@ class LocationResponse(BaseModel):
             for service in self.services
             if not service.location_detail.realtime_departure_actual
         ]
-
-    def arrival_at(
-        self, service: LocationService, to_station: str | None = None
-    ) -> Pair | None:
-        """Return the terminus arrival when this board already includes it."""
-        target = self.filter.to if self.filter else None
-        crs = (to_station or (target.crs if target else None) or "").upper()
-        tiplocs = _tiploc_codes(target.tiploc if target else None)
-        if not crs and not tiplocs:
-            return None
-        destinations = service.destination or service.location_detail.destination
-        matches = [d for d in destinations if _matches_target(d, crs, tiplocs)]
-        if len({(m.public_date, m.public_time) for m in matches}) != 1:
-            return None
-        match = matches[0]
-        evt = service.location_detail
-        if (
-            match.public_date
-            and evt.gbtt_booked_departure_date
-            and evt.gbtt_booked_departure
-            and (match.public_date, match.public_time)
-            < (evt.gbtt_booked_departure_date, evt.gbtt_booked_departure)
-        ):
-            return None
-        return match
 
     @field_validator("services", mode="before")
     @classmethod
@@ -410,6 +370,7 @@ class LocationRequest(BaseModel):
     date: _dt.date | None = None
     time: _dt.time | None = None
     arrivals: bool = False
+    window: int | None = Field(default=None, ge=1, le=1439)
 
     @field_validator("station", "to_station")
     @classmethod

@@ -4,7 +4,9 @@ Use a personal [portal token](https://api-portal.rtt.io/) with `choo auth`.
 The CLI and Python SDK share the same [client](traintimes/ng.py).
 
 - **Boards** query `/gb-nr/location`. Departures filter by destination;
-  arrivals filter by origin. Times are local to Britain.
+  arrivals filter by origin. Times are local to Britain. `choo FROM TO`
+  makes one more request, for arrivals at the destination, and matches trains
+  by UID and start date. RTT's limits are per token, so `--json` skips it.
 - **Calling patterns** query `/gb-nr/service` with the UID and start date
   at the origin. A null display type counts as a pass, not a passenger stop.
   RTT omits it before a train is running, so advertised calls come from the schedule.

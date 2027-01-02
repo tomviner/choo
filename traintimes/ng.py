@@ -297,6 +297,8 @@ def location_params(req):
             end = midnight.replace(hour=23, minute=59)
             elapsed = end.astimezone(timezone.utc) - midnight.astimezone(timezone.utc)
             params["timeWindow"] = min(1439, int(elapsed.total_seconds() / 60))
+        if req.window:
+            params["timeWindow"] = req.window
     return params
 
 
@@ -306,6 +308,7 @@ def _board(data, req):
     station = _station(query["location"])
     direction = "arrival" if req.arrivals else "departure"
     services = []
+    seen = set()
     # RTT also returns 200 with a full window echo but no services key.
     # Don't turn an incomplete response into a false empty board.
     if "services" not in data and not (query.get("timeFrom") and query.get("timeTo")):
@@ -327,6 +330,12 @@ def _board(data, req):
             "ADVERTISED_PICK_UP" if req.arrivals else "ADVERTISED_SET_DOWN",
         ):
             continue
+        # A loop train that calls twice at the other station is listed twice.
+        meta = item["scheduleMetadata"]
+        row = meta["identity"], meta["departureDate"], event["scheduleAdvertised"]
+        if row in seen:
+            continue
+        seen.add(row)
         services.append(
             dict(
                 locationDetail=_event(item, station, direction, health),
