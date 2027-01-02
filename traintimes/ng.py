@@ -215,6 +215,19 @@ def _call_type(data, direction):
     return data.get("scheduledCallType")
 
 
+def _display(data, direction):
+    """RTT's display type, where null means a pass, not a passenger stop."""
+    if display := data.get("displayAs"):
+        return display
+    # Before a train is running, RTT omits the field and sends only the schedule.
+    advertised = any(
+        (data.get(way) or {}).get("scheduleAdvertised")
+        for way in ("arrival", "departure")
+    )
+    planned = (_call_type(data, direction) or "").startswith("ADVERTISED_")
+    return "CALL" if "displayAs" not in data and advertised and planned else "PASS"
+
+
 def _event(item, station, direction, health):
     data = item["temporalData"]
     metadata = item.get("locationMetadata") or {}
@@ -222,8 +235,7 @@ def _event(item, station, direction, health):
     platform = metadata.get("platform") or {}
     actual = platform.get("actual")
     planned = platform.get("planned")
-    # RTT defines a null display type as a pass, just as on the board.
-    display = data.get("displayAs") or "PASS"
+    display = _display(data, direction)
     cancelled = _cancelled(data, direction)
     if cancelled and display not in ("STARTS", "TERMINATES"):
         display = "CANCELLED_CALL"

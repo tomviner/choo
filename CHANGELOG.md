@@ -4,6 +4,7 @@
 
 - Ignore empty, malformed or legacy `CHOO_AUTH`/`RTT_AUTH` overrides so a saved login keeps working, with clear recovery advice when no token is usable or RTT denies access.
 - Show scheduled arrival times in `choo` when the board already includes them, and otherwise print each train's dated `choo service` command.
+- Show booked stop times in `choo service` for trains that aren't running yet, instead of “Not a passenger stop”.
 
 ## 0.4.3 — 2026-12-30
 

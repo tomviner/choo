@@ -999,7 +999,7 @@ def test_web_journeys(api, route):
             ],
         ),
     )
-    result = CliRunner().invoke(app, route)
+    result = CliRunner().invoke(app, route, env={"COLUMNS": "120"})
     assert result.exit_code == 0, result.output
     assert not result.stderr
     assert result.stdout.startswith("<!doctype html>")
@@ -1214,3 +1214,43 @@ def test_future_actual_cannot_finish_a_watch(api, forecast):
     assert not progress.finished and progress.last_report is None
     assert progress.destination.realtime_arrival == ("2136" if forecast else None)
     assert not progress.destination.realtime_arrival_actual
+
+
+def _planned(call, **extra):
+    times = {"scheduleAdvertised": "2026-12-30T10:04:00", "isCancelled": False}
+    return dict(ITEM, location=STOP, temporalData=dict(arrival=times, **call, **extra))
+
+
+def _service_stop(api, stop):
+    api.get(BASE + "gb-nr/service", json={"service": dict(ITEM, locations=[stop])})
+    text = run_cli("service", "A11111")
+    detail = json.loads(run_cli("service", "A11111", "--json"))["locations"][0]
+    return text, detail
+
+
+@pytest.mark.parametrize(
+    "kind", ["ADVERTISED_OPEN", "ADVERTISED_SET_DOWN", "ADVERTISED_PICK_UP"]
+)
+def test_future_train_shows_booked_stops_before_rtt_sets_a_display_type(api, kind):
+    text, detail = _service_stop(api, _planned({"scheduledCallType": kind}))
+    assert "10:04" in text and "Not a passenger stop" not in text
+    assert detail["displayAs"] == "CALL" and not detail["platformConfirmed"]
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        {"scheduledCallType": "OPERATIONAL_ONLY"},
+        {"scheduledCallType": "ADVERTISED_OPEN", "displayAs": None},
+        {"scheduledCallType": "ADVERTISED_OPEN", "displayAs": "PASS"},
+        {
+            "scheduledCallType": "ADVERTISED_OPEN",
+            "realtimeCallType": "OPERATIONAL_ONLY",
+        },
+        {},
+    ],
+)
+def test_future_train_never_invents_a_passenger_stop(api, call):
+    text, detail = _service_stop(api, _planned(call))
+    assert "Not a passenger stop" in text and "10:04" not in text
+    assert detail["displayAs"] == "PASS"

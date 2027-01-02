@@ -1112,7 +1112,7 @@ class TestNextArrivalsAndServiceCommands:
         assert "choo service W12345 --on 2027-01-03" in result.stdout
         assert "arr 10:08 (scheduled)" in result.stdout
         assert "choo service Q56789" not in result.stdout
-        assert "For arrival time and stops" in result.stdout
+        assert "For stops and times" in result.stdout
 
     @freeze_time("2027-01-02 08:15:00")
     def test_narrow_width_and_html_match(self, monkeypatch, requests_mock):

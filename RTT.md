@@ -7,6 +7,7 @@ The CLI and Python SDK share the same [client](traintimes/ng.py).
   arrivals filter by origin. Times are local to Britain.
 - **Calling patterns** query `/gb-nr/service` with the UID and start date
   at the origin. A null display type counts as a pass, not a passenger stop.
+  RTT omits it before a train is running, so advertised calls come from the schedule.
   Use the date shown on the board for overnight trains.
 - **Live data** distinguishes scheduled, forecast and recorded times.
   Missing reports are not on-time predictions. Arrival and departure

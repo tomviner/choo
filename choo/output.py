@@ -291,7 +291,7 @@ def format_next(
     if any_service:
         console.print(
             Text(
-                "For arrival time and stops, run a service command above.",
+                "For stops and times, run a service command above.",
                 style="dim",
             )
         )
